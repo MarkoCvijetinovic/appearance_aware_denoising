@@ -1,0 +1,12 @@
+{
+  "object": "BREAKFAST_MENU",
+  "device": "cuda",
+  "max_abs_diff_to_pgd_patch_based_denoise": {
+    "get_frozen_pgd": 0.0002522766590118408,
+    "geometry_only": 0.0002522766590118408,
+    "grayscale": 0.0002522766590118408,
+    "rgb_fusion": 0.0002522766590118408,
+    "gated": 0.0002522766590118408
+  },
+  "max_abs_diff_patches_per_pass_20": 1.560896635055542e-06
+}

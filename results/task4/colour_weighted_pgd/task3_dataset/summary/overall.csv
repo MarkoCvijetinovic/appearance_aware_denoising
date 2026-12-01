@@ -1,0 +1,7 @@
+train_set,variant,cd_x1e_6,cd_x1e_6_std,p2s_x1e_6,p2s_x1e_6_std,seeds
+,noisy,713.4358,,307.6182,,1
+,original,337.5453,,35.5947,,1
+gso,geometry_only,325.7982,0.2244,33.1223,0.3436,3
+gso,gated,325.1362,0.7180,33.1960,0.2045,3
+gso,grayscale,325.0271,1.3167,33.0203,0.4018,3
+gso,rgb_fusion,324.3553,2.6479,32.9423,1.1573,3

@@ -1,0 +1,11 @@
+train_set,variant,cd_x1e_6,cd_x1e_6_std,p2s_x1e_6,p2s_x1e_6_std,seeds
+,noisy,757.3810,,317.5259,,1
+,original,384.5584,,42.8009,,1
+gso,geometry_only,373.9652,0.6413,42.3223,0.5549,3
+gso,gated,370.3605,0.9892,40.4955,0.5532,3
+gso,grayscale,369.3165,1.2782,40.0253,0.6900,3
+gso,rgb_fusion,369.5167,0.9512,40.3284,0.6773,3
+gso_scale,geometry_only,369.1488,2.0918,40.5089,1.0960,3
+gso_scale,gated,366.6261,1.4105,39.1109,0.6264,3
+gso_scale,grayscale,366.6118,0.3306,38.8668,0.3407,3
+gso_scale,rgb_fusion,367.4689,2.5206,39.3584,1.0929,3
