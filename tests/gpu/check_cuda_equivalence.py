@@ -27,7 +27,7 @@ def main():
     from src.data.gso_patches import normalise_unit_sphere
 
     device = "cpu" if args.stand_ins else "cuda"
-    dataset = GSODataset(ROOT / "data" / "gso", "test", xyz_noise=0.02, rgb_noise=0.05)
+    dataset = GSODataset(ROOT / "data" / "gso_scale", "test", xyz_noise=0.02, rgb_noise=0.05)
     sample = dataset[0]
     name = dataset.samples[0].parent.name
     xyz = sample["noisy_xyz"].to(device)

@@ -2,7 +2,7 @@ checkpoint: external/PGD/pretrained/PGD.ckpt
 variant: gated
 
 data:
-  root: data/gso
+  root: data/gso_scale
   xyz_noise: [0.01, 0.02, 0.025]
   rgb_noise: [0.0, 0.05]
   patch_size: 1000
@@ -18,4 +18,4 @@ training:
   num_workers: 2
   amp: true
 
-output_root: results/task4/runs
+output_root: results/task4/colour_weighted_pgd/extended_dataset/runs

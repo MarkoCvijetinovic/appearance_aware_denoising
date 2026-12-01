@@ -19,6 +19,12 @@ __pycache__/
 reports/**/*.log
 reports/**/*.synctex.gz
 
-results/task4/runs/
-results/task4/logs/
 results/task4_extra/
+results/task4/colour_weighted_pgd/*/runs*/
+results/task4/colour_weighted_pgd/*/eval/
+results/task4/colour_weighted_pgd/*/*.log
+results/task4/colour_weighted_pgd/*/checks/mesh_checks.csv
+results/task4/colour_weighted_pgd/*/summary/*
+!results/task4/colour_weighted_pgd/*/summary/overall.csv
+!results/task4/colour_weighted_pgd/*/summary/colour_vs_geometry.csv
+!results/task4/colour_weighted_pgd/*/summary/colour_vs_geometry_p2s.csv

@@ -1,0 +1,4 @@
+train_set,variant,seeds,mean_rel_change_%,objects_better,objects,wilcoxon_p,rel_%_xyz0.01_rgb0,rel_%_xyz0.01_rgb0.05,rel_%_xyz0.02_rgb0,rel_%_xyz0.02_rgb0.05,rel_%_xyz0.025_rgb0,rel_%_xyz0.025_rgb0.05
+gso,gated,3,-0.1446,8,12,0.2334,-0.5450,0.2298,-0.3515,0.2651,-0.1980,-0.2683
+gso,grayscale,3,-0.1578,8,12,0.1514,-0.1625,0.0744,0.0073,0.0436,-0.4493,-0.4602
+gso,rgb_fusion,3,-0.4126,10,12,0.0269,-1.1471,-0.6885,-0.4753,-0.0206,-0.0376,-0.1065

@@ -1,0 +1,596 @@
+{
+ "BREAKFAST_MENU": {
+  "shard": 3,
+  "glb": [
+   40846848,
+   7919908
+  ],
+  "json": [
+   48836608,
+   1296
+  ]
+ },
+ "COAST_GUARD_BOAT": {
+  "shard": 4,
+  "glb": [
+   419162112,
+   7394144
+  ],
+  "json": [
+   426644480,
+   1232
+  ]
+ },
+ "Calphalon_Kitchen_Essentials_12_Cast_Iron_Fry_Pan_Black": {
+  "shard": 4,
+  "glb": [
+   519000576,
+   2858672
+  ],
+  "json": [
+   521905152,
+   1242
+  ]
+ },
+ "Clue_Board_Game_Classic_Edition": {
+  "shard": 5,
+  "glb": [
+   376012288,
+   19399760
+  ],
+  "json": [
+   395580416,
+   1216
+  ]
+ },
+ "Cole_Hardware_Bowl_Scirocco_YellowBlue": {
+  "shard": 5,
+  "glb": [
+   487205888,
+   4990212
+  ],
+  "json": [
+   492281344,
+   1234
+  ]
+ },
+ "Cole_Hardware_Electric_Pot_Cabana_55": {
+  "shard": 6,
+  "glb": [
+   202831360,
+   4264776
+  ],
+  "json": [
+   207170560,
+   1235
+  ]
+ },
+ "Cole_Hardware_Plant_Saucer_Glazed_9": {
+  "shard": 6,
+  "glb": [
+   289403392,
+   4679736
+  ],
+  "json": [
+   294128128,
+   1213
+  ]
+ },
+ "Cootie_Game_tDhURNbfU5J": {
+  "shard": 6,
+  "glb": [
+   414958080,
+   12219452
+  ],
+  "json": [
+   427409920,
+   1201
+  ]
+ },
+ "Crayola_Washable_Sidewalk_Chalk_16_pack": {
+  "shard": 7,
+  "glb": [
+   185516544,
+   9085028
+  ],
+  "json": [
+   194799616,
+   1262
+  ]
+ },
+ "Dog": {
+  "shard": 8,
+  "glb": [
+   506368000,
+   7790780
+  ],
+  "json": [
+   514287104,
+   1039
+  ]
+ },
+ "Down_To_Earth_Orchid_Pot_Ceramic_Lime": {
+  "shard": 9,
+  "glb": [
+   54940160,
+   4848776
+  ],
+  "json": [
+   59890688,
+   1236
+  ]
+ },
+ "ENFR_MID_ENFORCER": {
+  "shard": 9,
+  "glb": [
+   90406912,
+   6197324
+  ],
+  "json": [
+   96692736,
+   1186
+  ]
+ },
+ "Ecoforms_Cup_B4_SAN": {
+  "shard": 9,
+  "glb": [
+   129692672,
+   5219872
+  ],
+  "json": [
+   134990848,
+   1182
+  ]
+ },
+ "Ecoforms_Plant_Container_QP_Harvest": {
+  "shard": 9,
+  "glb": [
+   340139520,
+   5111184
+  ],
+  "json": [
+   345351168,
+   1246
+  ]
+ },
+ "Epson_Ink_Cartridge_126_Yellow": {
+  "shard": 10,
+  "glb": [
+   497534464,
+   8375000
+  ],
+  "json": [
+   506039296,
+   1222
+  ]
+ },
+ "Epson_LabelWorks_LC5WBN9_Tape_reel_labels_071_x_295_Roll_Black_on_White": {
+  "shard": 11,
+  "glb": [
+   53380608,
+   6763332
+  ],
+  "json": [
+   60288000,
+   1285
+  ]
+ },
+ "FRUIT_VEGGIE_MEMO_GRADIENT": {
+  "shard": 11,
+  "glb": [
+   367232512,
+   8712960
+  ],
+  "json": [
+   375995392,
+   1310
+  ]
+ },
+ "Gigabyte_GA78LMTUSB3_50_Motherboard_Micro_ATX_Socket_AM3": {
+  "shard": 13,
+  "glb": [
+   16384512,
+   10989948
+  ],
+  "json": [
+   27543040,
+   1309
+  ]
+ },
+ "Gigabyte_GA970AUD3P_10_Motherboard_ATX_Socket_AM3": {
+  "shard": 13,
+  "glb": [
+   44321792,
+   12292740
+  ],
+  "json": [
+   56779776,
+   1287
+  ]
+ },
+ "Gigabyte_GAZ97XSLI_10_motherboard_ATX_LGA1150_Socket_Z97": {
+  "shard": 13,
+  "glb": [
+   75312128,
+   11418620
+  ],
+  "json": [
+   86903808,
+   1286
+  ]
+ },
+ "Glycerin_11_Color_BrllntBluSkydvrSlvrBlckWht_Size_80": {
+  "shard": 13,
+  "glb": [
+   126652928,
+   7820976
+  ],
+  "json": [
+   134585856,
+   1692
+  ]
+ },
+ "Hasbro_Life_Board_Game": {
+  "shard": 14,
+  "glb": [
+   96801280,
+   14034164
+  ],
+  "json": [
+   111019520,
+   1179
+  ]
+ },
+ "Kotobuki_Saucer_Dragon_Fly": {
+  "shard": 16,
+  "glb": [
+   196473856,
+   4803716
+  ],
+  "json": [
+   201326080,
+   1209
+  ]
+ },
+ "LEGO_City_Advent_Calendar": {
+  "shard": 16,
+  "glb": [
+   333464576,
+   14844332
+  ],
+  "json": [
+   348519936,
+   1198
+  ]
+ },
+ "Lenovo_Yoga_2_11": {
+  "shard": 17,
+  "glb": [
+   191169024,
+   7016724
+  ],
+  "json": [
+   198263808,
+   1155
+  ]
+ },
+ "Marc_Anthony_Strictly_Curls_Curl_Envy_Perfect_Curl_Cream_6_fl_oz_bottle": {
+  "shard": 18,
+  "glb": [
+   281829376,
+   10515428
+  ],
+  "json": [
+   292478464,
+   1403
+  ]
+ },
+ "Mens_ASV_Shock_Light_Bungee_in_Light_Grey_xGCOvtLDnQJ": {
+  "shard": 19,
+  "glb": [
+   283675648,
+   8551340
+  ],
+  "json": [
+   292308992,
+   1319
+  ]
+ },
+ "Mens_Bahama_in_White_vSwvGMCo32f": {
+  "shard": 19,
+  "glb": [
+   410080256,
+   7579452
+  ],
+  "json": [
+   417722368,
+   1246
+  ]
+ },
+ "Mens_Billfish_3Eye_Boat_Shoe_in_Dark_Tan_wyns9HRcEuH": {
+  "shard": 19,
+  "glb": [
+   430454272,
+   6990848
+  ],
+  "json": [
+   437530624,
+   1361
+  ]
+ },
+ "Mens_Gold_Cup_ASV_Dress_Casual_Venetian_in_Dark_Brown_Leather": {
+  "shard": 20,
+  "glb": [
+   68307456,
+   6821168
+  ],
+  "json": [
+   75196416,
+   1370
+  ]
+ },
+ "Mens_Striper_Sneaker_in_White_rnp8HUli59Y": {
+  "shard": 20,
+  "glb": [
+   236237312,
+   6000164
+  ],
+  "json": [
+   242297344,
+   1285
+  ]
+ },
+ "NattoMax": {
+  "shard": 21,
+  "glb": [
+   81248256,
+   5961256
+  ],
+  "json": [
+   87331840,
+   1206
+  ]
+ },
+ "Neat_Solutions_Character_Bib_2_pack": {
+  "shard": 21,
+  "glb": [
+   95761408,
+   3853792
+  ],
+  "json": [
+   99658752,
+   1203
+  ]
+ },
+ "Nestle_Raisinets_Milk_Chocolate_35_oz_992_g": {
+  "shard": 21,
+  "glb": [
+   444473344,
+   13255140
+  ],
+  "json": [
+   457871872,
+   1603
+  ]
+ },
+ "Nintendo_2DS_Crimson_Red": {
+  "shard": 22,
+  "glb": [
+   240632320,
+   5215264
+  ],
+  "json": [
+   245907456,
+   1890
+  ]
+ },
+ "Perricone_MD_No_Foundation_Serum": {
+  "shard": 27,
+  "glb": [
+   13982720,
+   10072540
+  ],
+  "json": [
+   24158720,
+   1412
+  ]
+ },
+ "ReadytoUse_Rolled_Fondant_Pure_White_24_oz_box": {
+  "shard": 30,
+  "glb": [
+   13267456,
+   8527372
+  ],
+  "json": [
+   21936128,
+   1262
+  ]
+ },
+ "Reebok_ALLYLYNN": {
+  "shard": 30,
+  "glb": [
+   71330816,
+   8081056
+  ],
+  "json": [
+   79507456,
+   1130
+  ]
+ },
+ "Reebok_CL_DIBELLO_II": {
+  "shard": 30,
+  "glb": [
+   167997952,
+   5563284
+  ],
+  "json": [
+   173633024,
+   1165
+  ]
+ },
+ "Reebok_R_CROSSFIT_OLY_UFORM": {
+  "shard": 31,
+  "glb": [
+   13225472,
+   6685360
+  ],
+  "json": [
+   19993088,
+   1183
+  ]
+ },
+ "Reebok_SH_NEWPORT_LOW": {
+  "shard": 31,
+  "glb": [
+   65126400,
+   5352636
+  ],
+  "json": [
+   70540288,
+   1200
+  ]
+ },
+ "Reebok_SL_FLIP_UPDATE": {
+  "shard": 31,
+  "glb": [
+   121387520,
+   5799072
+  ],
+  "json": [
+   127255552,
+   1146
+  ]
+ },
+ "Reebok_SOMERSET_RUN": {
+  "shard": 31,
+  "glb": [
+   166788096,
+   6367152
+  ],
+  "json": [
+   173238784,
+   1174
+  ]
+ },
+ "Room_Essentials_Dish_Drainer_Collapsible_White": {
+  "shard": 32,
+  "glb": [
+   92814848,
+   6164724
+  ],
+  "json": [
+   99033600,
+   1281
+  ]
+ },
+ "TOP_TEN_HI": {
+  "shard": 36,
+  "glb": [
+   77458944,
+   5988232
+  ],
+  "json": [
+   83555328,
+   1155
+  ]
+ },
+ "Tetris_Link_Game": {
+  "shard": 36,
+  "glb": [
+   493707776,
+   11434704
+  ],
+  "json": [
+   505321472,
+   1186
+  ]
+ },
+ "Threshold_Dinner_Plate_Square_Rim_White_Porcelain": {
+  "shard": 37,
+  "glb": [
+   247619072,
+   3824508
+  ],
+  "json": [
+   251480576,
+   1246
+  ]
+ },
+ "Timberland_Womens_Waterproof_Nellie_Chukka_Double": {
+  "shard": 38,
+  "glb": [
+   203372544,
+   6721236
+  ],
+  "json": [
+   210180608,
+   1715
+  ]
+ },
+ "Top_Paw_Dog_Bowl_Blue_Paw_Bone_Ceramic_25_fl_oz_total": {
+  "shard": 38,
+  "glb": [
+   234953216,
+   3964232
+  ],
+  "json": [
+   238991872,
+   1278
+  ]
+ },
+ "Tory_Burch_Kiernan_Riding_Boot": {
+  "shard": 38,
+  "glb": [
+   271038976,
+   7789152
+  ],
+  "json": [
+   278903808,
+   1657
+  ]
+ },
+ "UGG_Jena_Womens_Java_7": {
+  "shard": 39,
+  "glb": [
+   217975808,
+   8328320
+  ],
+  "json": [
+   226394112,
+   1520
+  ]
+ },
+ "Womens_Bluefish_2Eye_Boat_Shoe_in_Linen_Natural_Sparkle_Suede_kqi81aojcOR": {
+  "shard": 41,
+  "glb": [
+   118883840,
+   8735796
+  ],
+  "json": [
+   127699968,
+   1396
+  ]
+ },
+ "Womens_Sparkle_Suede_Bahama_in_Silver_Sparkle_Suede_Grey_Patent_x9rclU7EJXx": {
+  "shard": 42,
+  "glb": [
+   52331008,
+   8426228
+  ],
+  "json": [
+   60818432,
+   1436
+  ]
+ },
+ "adiZero_Slide_2_SC": {
+  "shard": 42,
+  "glb": [
+   332060160,
+   5333132
+  ],
+  "json": [
+   337453568,
+   1192
+  ]
+ }
+}
