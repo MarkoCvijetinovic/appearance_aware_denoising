@@ -1,0 +1,16 @@
+variant,colour,p2surface_squared_rel_change_%,p2surface_squared_wilcoxon_p,sharp_p2surface_squared_rel_change_%,sharp_p2surface_squared_wilcoxon_p,texture_p2surface_squared_rel_change_%,texture_p2surface_squared_wilcoxon_p,texture_normal_jump_rms_rel_change_%,texture_normal_jump_rms_wilcoxon_p,cd_squared_rel_change_%,cd_squared_wilcoxon_p
+gated,constant,-0.1896,0.9697,0.5709,0.6772,-3.6606,0.0781,-1.4882,0.2324,0.1658,0.2334
+gated,shuffled,0.9021,0.3013,1.4591,0.2036,-2.8237,0.2188,0.7617,0.6953,0.4969,0.0161
+gated,gaussian_0.05,2.1608,0.2036,1.9598,0.2036,-1.5341,0.3750,-1.4477,0.0371,0.4489,0.0269
+gated,gaussian_0.15,7.4532,0.0771,6.3324,0.1294,-3.6199,0.3750,-1.4255,0.5566,1.6084,0.0093
+gated,misregistered,0.0210,0.6221,0.3105,0.1514,-1.6987,0.0469,-0.9035,0.0195,0.0174,0.5186
+grayscale,constant,-0.2815,0.7334,0.3414,0.2661,-1.5823,0.2188,0.7214,0.6250,0.0786,0.5693
+grayscale,shuffled,1.6889,0.0425,1.7027,0.0771,-2.3685,0.2188,3.7399,0.8457,0.8130,0.0005
+grayscale,gaussian_0.05,0.2105,0.0640,0.1443,0.3804,-0.1783,0.4688,0.6045,0.1055,0.0880,0.0005
+grayscale,gaussian_0.15,0.7700,0.0923,0.6891,0.1763,-0.3133,0.2969,1.3505,0.0371,0.3043,0.0005
+grayscale,misregistered,0.0799,0.9697,0.2102,0.4697,-1.5232,0.0781,-0.1660,0.3750,0.0305,0.1763
+rgb_fusion,constant,0.3312,0.3394,0.6972,0.1763,-1.6929,0.9375,0.8068,0.7695,0.2580,0.0923
+rgb_fusion,shuffled,1.3716,0.0522,1.9811,0.0161,-2.4898,0.2188,0.5652,0.4922,0.6324,0.0049
+rgb_fusion,gaussian_0.05,1.4722,0.2334,1.8081,0.2334,-1.8516,0.0156,-1.2635,0.2324,0.2889,0.0771
+rgb_fusion,gaussian_0.15,5.9924,0.0923,5.9232,0.1294,-4.8843,0.1562,-1.4083,0.9219,1.2593,0.0161
+rgb_fusion,misregistered,0.1957,0.3804,0.3898,0.1763,-1.1643,0.5781,-0.5318,0.6250,0.0537,0.3013
