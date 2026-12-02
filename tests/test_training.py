@@ -8,7 +8,7 @@ from src.models.colour_weighted_pgd import build_colour_weighted_pgd
 from src.pgd.loader import PROJECT_ROOT
 from src.training.train import apply_overrides, count_parameters, load_config, load_trained, make_loaders, train
 
-CONFIG = PROJECT_ROOT / "configs" / "task4" / "colour_weighted_pgd.yaml"
+CONFIG = PROJECT_ROOT / "configs" / "task4" / "colour_weighted_pgd_extended_dataset.yaml"
 
 
 def trainable_prefixes():

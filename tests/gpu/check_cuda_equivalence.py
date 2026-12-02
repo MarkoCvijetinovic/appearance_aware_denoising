@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
+    parser.add_argument("--data-root", default=str(ROOT / "data" / "gso_scale"))
     parser.add_argument("--stand-ins", action="store_true", help="use the CPU stand-ins instead of CUDA (on the CPU)")
     args = parser.parse_args()
 
@@ -27,7 +28,7 @@ def main():
     from src.data.gso_patches import normalise_unit_sphere
 
     device = "cpu" if args.stand_ins else "cuda"
-    dataset = GSODataset(ROOT / "data" / "gso_scale", "test", xyz_noise=0.02, rgb_noise=0.05)
+    dataset = GSODataset(args.data_root, "test", xyz_noise=0.02, rgb_noise=0.05)
     sample = dataset[0]
     name = dataset.samples[0].parent.name
     xyz = sample["noisy_xyz"].to(device)
