@@ -1,4 +1,4 @@
-% Task 4 report (colour-weighted PGD), built from reports/template/report_template.tex
+% Task 4 report (colour-weighted PGD)
 % build from this folder with: tectonic task4_report.tex
 % figures: python -m src.evaluation.plot_task4 (from the project root)
 \documentclass[11pt,a4paper]{article}
@@ -52,9 +52,8 @@
 \begin{document}
 \maketitle
 
-% task description, copied verbatim from the project brief and split into bullet points
-% dashes at 1em, item text at 2.5em; no extra space before, between or after the items
-\emergencystretch=2em% lets TeX stretch spaces a little more instead of pushing long compounds into the margin
+% task description, copied verbatim from the project brief
+\emergencystretch=2em
 \noindent\textbf{Task description:}
 \begin{itemize}[label=--, leftmargin=2.5em, rightmargin=2.5em, labelindent=1em, labelwidth=1em, labelsep=0.5em, align=left, topsep=0pt, partopsep=0pt, itemsep=0pt, parsep=0pt]
 \item Propose and implement an appearance-aware denoising module.
@@ -62,24 +61,36 @@
 \item Compare geometry-only features, straightforward RGB fusion, and a learned gate controlling how strongly colour affects the correction.
 \item Keep the training data, module capacity, and training budget comparable.
 \end{itemize}
-\vspace{1.3em}% gap before the first section; \section adds about 1.5em itself and the larger of the two wins
+\vspace{1.3em}
 
 \section{Introduction}
 
-\subsection{Idea}
+\subsection{Motivation}
 
-In Task~2 both baselines failed most on thin parts and narrow gaps, for example on the legs and struts of the chair.
-There, points of two different parts lie so close together that, once noise is added, a point's nearest neighbours come partly from the other part, and the denoiser pulls the point towards the wrong surface.
-We propose to let colour decide how much a neighbour counts: a neighbour with a clearly different colour probably belongs to another part or another surface and should count less, while a neighbour with the same colour probably lies on the same surface.
-Our first sketch built the weight from the colour similarity and the brightness difference of the two points.
-This report develops that idea into \emph{colour-weighted PGD}, a neighbourhood-weighting mechanism in the sense of the brief.
-The brief also allows the other route, a small residual module that corrects PGD's output afterwards.
-Such a module only sees the result after PGD has already mixed the neighbours, whereas a neighbourhood weighting changes the mixing itself, which is where the failure arises.
+In Task~2 both baselines failed most on thin parts and narrow gaps, for example on the legs and struts of the chair.There, points of two different parts lie so close together that, once noise is added, a point's nearest neighbours come partly from the other part so that the denoiser pulls the point towards the wrong surface.
 
-We extend PGD rather than P2P-Bridge for two reasons.
+We propose to let colour decide how much a neighbour counts. Colour is ambiguous,
+however, so a simple rule such as "different colour, different part" would fail on
+printed objects. We expect the interplay of brightness and colour to matter and believe a
+change in colour at similar brightness (red print next to blue print) is typically
+texture on one and the same surface, while a change in brightness at similar colour
+(light red next to dark red) should typically be interpreted as shading or shadow on the same object. Based on this, a change in both is the strongest hint of a boundary between two parts.
+To include this idea in our approach, we give the network the brightness difference
+and the colour difference of every neighbour as two separate inputs and let it
+learn from the data how each of them, and their combination, should change the
+weight of that neighbour.
+
+Our first sketch built the weight from the colour similarity and the brightness difference of the two points. This report develops that idea into \emph{colour-weighted PGD}, a neighbourhood-weighting mechanism for denoising.
+The task description also suggests another way, a small residual module that
+corrects PGD's output afterwards. We chose a neighbourhood weighting instead,
+because it lets the network adjust the weights of the neighbours during the
+denoising process itself, rather than applying a separate correction after the
+fact.
+
+Finally, we extend PGD rather than P2P-Bridge for two reasons.
 First, PGD was better than P2P-Bridge in all six settings of Task~2.
 Second, PGD already aggregates every point's neighbourhood with learned weights (Section~\ref{sec:pgd}), so there is one well-defined place where colour can change these weights.
-The released PGD checkpoint stays the starting point, and we compare it with four fine-tuned versions of itself that differ only in how much colour they see.
+
 
 \subsection{Outline}
 
