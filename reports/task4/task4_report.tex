@@ -94,46 +94,112 @@ Second, PGD already aggregates every point's neighbourhood with learned weights 
 
 \subsection{Outline}
 
+The following sections will explain our approach and guide you through the experiments and results.
+
 \begin{dashes}
-\item Section~\ref{sec:pgd} recalls how PGD denoises a point cloud and where it weights neighbours.
-\item Section~\ref{sec:method} describes colour-weighted PGD: the colour cues, where they enter, the four variants, what is trained, and two corrections that training needed.
-\item Section~\ref{sec:setup} describes the experiment on the Task~3 dataset (42 training, 6 validation and 12 test objects): data, training, learning rate, evaluation and, in Section~\ref{sec:comparable}, how we keep the comparison fair.
-\item Section~\ref{sec:results} reports and interprets the results on the Task~3 dataset.
-\item Section~\ref{sec:extended} repeats the experiment on the extended dataset (126 training, 24 validation and 42 test objects): first with the models trained on the Task~3 data, then retrained on all 126 objects.
-\item Section~\ref{sec:summary} summarises the findings and their limits, and Section~\ref{sec:code} lists the code and result files.
+\item Section~\ref{sec:pgd} PGD point cloud denoising and point weighting
+\item Section~\ref{sec:method} Colour-weighted PGD and its four variants
+\item Section~\ref{sec:setup} Experimental setup and comparison on the Task~3 dataset
+\item Section~\ref{sec:results} Results on the Task~3 dataset
+\item Section~\ref{sec:extended} Evaluation and retraining on the extended dataset
+\item Section~\ref{sec:summary} Summary and limitations
+\item Section~\ref{sec:code} Code and result files
 \end{dashes}
 
-\noindent Throughout the report, CD, P2S and P2M are error measures, so \textbf{smaller is better} everywhere.
+%\noindent Throughout the report, CD, P2S and P2M are error measures, so \textbf{smaller is better} everywhere.
 
-\section{Background: how PGD denoises a point cloud}\label{sec:pgd}
+\section{PGD point cloud denoising and point weighting}\label{sec:pgd}
 
 \paragraph{Patches.}
-PGD does not process the whole cloud at once.
-At test time it scales the noisy cloud into the unit sphere, picks $6N/1000$ seed points by farthest point sampling (60 seeds for $N = 10{,}000$ points), and takes the 1000 nearest points around each seed as a patch.
-The network predicts a displacement for every point of a patch, and each point keeps the prediction of the patch in which it lies most centrally.
-The whole procedure runs twice in a row (\texttt{niters 2}), as in Task~2's main setting.
+Like most learned denoisers, PGD does not process a whole point cloud at once but works on local patches. At test time it first scales the noisy cloud into the unit sphere and then picks $6N/1000$ seed points by farthest point sampling, which spreads them evenly over the shape and gives 60 seeds for a cloud of $N = 10{,}000$ points.
+The 1000 nearest points around each seed form one patch, so the patches overlap and every point lies in six of them on average.
+The network predicts a displacement for every point of a patch, so each point receives about six predictions, and it keeps only the one from the patch in which it lies most centrally, relative to the size of that patch.
+
+The papers test script applies this whole procedure several times in a row, each time to the output of the previous pass. The README prescribes two passes at 1 and 2\,\% noise and three at 2.5\,\%. We use two passes (\texttt{niters 2}) at every noise level, for the released PGD as well as for all our variants, so every model is denoised in the same way.
 
 \paragraph{Network.}
-The network is an encoder--decoder over the points of a patch with 887,018 parameters.
-A start block turns each point's coordinates into a feature.
-Then four downsampling blocks follow, and each first aggregates every point's neighbourhood and then keeps a subset of the points.
-Four upsampling blocks bring the features back to all 1000 points, and on the way their skip features are replaced by entries of learned codebooks (a soft vector quantisation), which is PGD's main idea.
-A small head finally turns each point's feature into its displacement.
+Within each patch PGD uses an encoder--decoder network in the form of a U-Net with 887,018 parameters (Figure~\ref{fig:pgd}).
+Here, a start block first turns the coordinates of every point into a feature with 32 channels.
+Then four downsampling blocks refine these features. Each of them first aggregates the neighbourhood of every point into its feature and then keeps a subset of the points by farthest point sampling, so the patch shrinks from 1000 to 800, 600, 400 and finally 200 points while the features grow to 48, 72, 108 and 162 channels. 
+Finally four upsampling blocks bring the features back to all 1000 points, and each of them receives the features of the matching encoder stage through a skip connection.
+At the end a small head of three linear layers turns the feature of each point into its displacement.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=4pt]}, x=1.07cm,
+  box/.style={draw=black!55, rounded corners=2pt, align=center, inner sep=3pt, text width=25.5mm, minimum height=10mm},
+  pgd/.style={box, fill=pgdfill}, new/.style={box, fill=newfill},
+  code/.style={draw=black!55, rounded corners=2pt, align=center, inner sep=2pt, text width=17mm, fill=black!6},
+  arr/.style={->, thick, black!70}]
+\node[box] (in) at (0,0) {noisy patch\\1000 points};
+\node[pgd] (start) at (3,0) {start block\\1000 points\\32 channels};
+\node[new] (d1) at (6,0) {downsampling 1\\$1000 \to 800$ points\\48 channels};
+\node[pgd] (d2) at (9,0) {downsampling 2\\$800 \to 600$ points\\72 channels};
+\node[pgd] (d3) at (12,0) {downsampling 3\\$600 \to 400$ points\\108 channels};
+\node[pgd] (d4) at (15,0) {downsampling 4\\$400 \to 200$ points\\162 channels};
+\node[pgd] (u1) at (12,-3.1) {upsampling 1\\$200 \to 400$ points\\108 channels};
+\node[pgd] (u2) at (9,-3.1) {upsampling 2\\$400 \to 600$ points\\72 channels};
+\node[pgd] (u3) at (6,-3.1) {upsampling 3\\$600 \to 800$ points\\48 channels};
+\node[pgd] (u4) at (3,-3.1) {upsampling 4\\$800 \to 1000$ points\\32 channels};
+\node[pgd] (head) at (0,-3.1) {head\\displacement\\of every point};
+\node[code] (c4) at (3,-1.55) {codebook\\192 entries};
+\node[code] (c3) at (6,-1.55) {codebook\\256 entries};
+\node[code] (c2) at (9,-1.55) {codebook\\384 entries};
+\node[code] (c1) at (12,-1.55) {codebook\\512 entries};
+\node[new, text width=30mm, minimum height=6mm] (cue) at (6,1.45) {colour cues $c_{ij}$ (Section~\ref{sec:cues})};
+\draw[arr] (in) -- (start);
+\draw[arr] (start) -- (d1);
+\draw[arr] (d1) -- (d2);
+\draw[arr] (d2) -- (d3);
+\draw[arr] (d3) -- (d4);
+\draw[arr] (d4.south) |- (u1.east);
+\draw[arr] (u1) -- (u2);
+\draw[arr] (u2) -- (u3);
+\draw[arr] (u3) -- (u4);
+\draw[arr] (u4) -- (head);
+\draw[arr] (cue) -- node[right, align=left] {first RFE} (d1);
+\foreach \e/\c/\u in {start/c4/u4, d1/c3/u3, d2/c2/u2, d3/c1/u1} {
+  \draw[arr] (\e) -- (\c);
+  \draw[arr] (\c) -- (\u);
+}
+\end{tikzpicture}}
+\caption{PGD's network for one patch showing how each downsampling block aggregates the 16 nearest neighbours of every point with two \texttt{RFE} modules and then keeps a subset of the points by farthest point sampling. Each upsampling block quantises the skip features of the matching encoder stage with its codebook (grey) and uses the result to guide a cross-attention with the coarser features. In orange you can see the block we fine-tune, whose first \texttt{RFE} also receives the colour cues (Section~\ref{sec:where}).}
+\label{fig:pgd}
+\end{figure}
+
+\paragraph{Codebooks.}
+What distinguishes PGD from other U-Nets is what happens to these skip features, which the authors call \emph{decouple-and-guide}.
+For this, every upsampling block holds a codebook of learned entries with the same number of channels as its skip features, and it uses this codebook to turn the skip features into a stable description of the local structure that then steers the refinement.
+%, with 512, 384, 256 and 192 entries from the coarsest to the finest stage.
+
+A skip feature $z_e$ is compared with every entry by cosine similarity. These similarities are turned into weights by a softmax with temperature 0.1.
+The quantised feature $z_q$ is then the weighted sum of the entries.
+Because of the low temperature, $z_q$ usually lies close to the single most similar entry, so the codebook replaces a noisy feature by a mixture of a few learned prototypes of local geometry, while $z_q$ still changes smoothly with $z_e$.
+
+The quantised feature then guides the block in two places.
+First, a FiLM layer computes a scale $\gamma$ and a shift $\beta$ from it, which modulate the keys of a cross-attention between the fine and the coarser features.
+Second, it is joined with the result of this attention before the block's last layer.
+% The codebook entries are not trained by gradient descent.
+During PGD's training each entry follows the mean of the features assigned to it as an exponential moving average with decay 0.99, while the gradient reaches the encoder through the straight-through estimator (Section~\ref{sec:fixes}).
+Because the optimiser never updates the entries, PGD stores the codebooks as buffers, which are saved in the checkpoint but not trained, so they are not part of the 887,018 parameters.
+In our fine-tuning the update by the moving average is switched off as well, so the codebooks stay exactly as in the released checkpoint.
 
 \paragraph{How PGD weights the neighbours.}\label{par:rfe}
-In every downsampling block, the module \texttt{RFE} looks at the 16 nearest neighbours $j$ of each point $i$.
-For each neighbour it builds a geometric encoding of 10 numbers, namely the two positions $p_i$ and $p_j$, their difference $p_i - p_j$ and their distance $\lVert p_i - p_j \rVert$.
-Two layers turn this encoding into a feature $f_{ij}$, which is joined with the neighbour's current point feature $x_j$.
-A linear layer followed by a softmax over the 16 neighbours then gives each neighbour a weight $a_{ij}$ (one per feature channel), and the point's new feature is the weighted sum $\sum_j a_{ij} \odot [f_{ij}, x_j]$.
-PGD therefore does \emph{not} treat all neighbours equally.
-The equal-weight average over neighbours belongs to ScoreDenoise, on which both baselines build.
-PGD's weights are learned, but they depend only on geometry and on features computed from geometry, and this is exactly where we let colour in.
+For our extension, the decisive part is the neighbourhood aggregation in the downsampling blocks. In each of these blocks two modules called \texttt{RFE} run in a row, and each of them looks at the 16 nearest neighbours $j$ of every point $i$.
+It first describes the geometric relation between the two by 10 numbers, namely the positions $p_i$ and $p_j$, their difference $p_i - p_j$ and their distance $\lVert p_i - p_j \rVert$.
+Because PGD measures all positions relative to $p_i$, the first three numbers are zero, and the encoding in effect consists of the offset to the neighbour and its length.
+Two layers turn this encoding into a feature $f_{ij}$, which is then joined with the current feature $x_j$ of the neighbour.
+From the joined vector, a linear layer followed by a softmax over the 16 neighbours computes a weight $a_{ij}$ for every neighbour and every feature channel, and the new feature of point $i$ is then the weighted sum $\sum_j a_{ij} \odot [f_{ij}, x_j]$.
+
+PGD therefore does \emph{not} treat all neighbours equally, unlike ScoreDenoise, on which both baselines build and which averages over the neighbours with equal weights.
+These weights are learned, but they depend only on the geometry and on features that are themselves computed from the geometry, and this is exactly where we let colour in.
 
 \paragraph{The released checkpoint.}
 The authors trained PGD on the PU-Net training set, 40 shapes at 10K, 30K and 50K points with noise between 0.5 and 2\,\% and \emph{without colour}.
 We use their checkpoint unchanged as the reference \textbf{PGD (released)}.
 
-\section{Colour-weighted PGD}\label{sec:method}
+\section{Colour-weighted PGD and its four variants}\label{sec:method}
 
 \subsection{Colour cues}\label{sec:cues}
 
@@ -286,7 +352,7 @@ PGD's quantisation is soft (a weighted combination of codebook entries) and ther
 This gives the exact gradient: the same small step then achieved 88\,\% of the predicted reduction.
 The forward value is identical to PGD's (tested), and PGD's own files are not changed.
 
-\section{Experimental setup on the Task 3 dataset}\label{sec:setup}
+\section{Experimental setup and comparison on the Task~3 dataset}\label{sec:setup}
 
 \subsection{Data}
 
@@ -393,7 +459,7 @@ To test the colour effect, we compare each colour variant with the geometry-only
 \item \textbf{$p$:} the Wilcoxon signed-rank test on these per-object differences. It asks whether the differences fall on one side of zero more consistently than chance would explain, without assuming a normal distribution. $p < 0.05$ (bold) counts as significant. With 12 objects the smallest possible $p$ is 0.0005, reached only if all 12 objects improve.
 \end{dashes}
 
-\section{Results on the Task 3 dataset}\label{sec:results}
+\section{Results on the Task~3 dataset}\label{sec:results}
 
 \subsection{Training}
 
@@ -574,7 +640,7 @@ For the colour question this does not matter, because it affects the control and
 \item The effects are as large as the differences between seeds, and 12 test objects are too few to resolve them reliably.
 \end{dashes}
 
-\section{Additionally: the extended dataset}\label{sec:extended}
+\section{Evaluation and retraining on the extended dataset}\label{sec:extended}
 
 \subsection{Why and what}
 
@@ -711,7 +777,7 @@ We extended PGD with a colour-dependent neighbourhood weighting in its first dow
 \item The learning rate was chosen on the control only, and the budget of 3000 steps was not varied.
 \end{dashes}
 
-\section{Code and results}\label{sec:code}
+\section{Code and result files}\label{sec:code}
 
 \begin{table}[H]
 \centering\footnotesize\renewcommand{\arraystretch}{1.2}
