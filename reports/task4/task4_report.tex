@@ -1,9 +1,42 @@
-% Task 4 report, built from reports/template/report_template.tex
+% Task 4 report (colour-weighted PGD), built from reports/template/report_template.tex
 % build from this folder with: tectonic task4_report.tex
+% figures: python -m src.evaluation.plot_task4 (from the project root)
 \documentclass[11pt,a4paper]{article}
 \usepackage[margin=2cm,top=1.4cm]{geometry}
 \usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[table]{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[font=small,skip=6pt,position=bottom,justification=justified,singlelinecheck=false]{caption}
 \usepackage{hyperref}
+
+% header colours of the result tables (colour noise of the input)
+\definecolor{cleancol}{HTML}{DCE8F7}   % clean colours (colour noise 0)
+\definecolor{noisycol}{HTML}{E8DDF3}   % noisy colours (colour noise 0.05)
+% cell colours: a colour variant against geometry only in the same column
+\definecolor{lower}{HTML}{CDEBD3}      % lower error than geometry only
+\definecolor{higher}{HTML}{F6C4C0}     % higher error than geometry only
+% fills of the method figure
+\definecolor{pgdfill}{HTML}{E4ECF7}
+\definecolor{newfill}{HTML}{FBE2CF}
+\newcommand{\swatch}[1]{\fcolorbox{gray!60}{#1}{\rule{0pt}{0.55em}\rule{0.55em}{0pt}}}
+\newcommand{\lo}[1]{\cellcolor{lower}#1}
+\newcommand{\hi}[1]{\cellcolor{higher}#1}
+\newcommand{\legend}{%
+  \par\smallskip\footnotesize\raggedright
+  \hbox to \linewidth{\swatch{lower}~lower error than geometry only in the same column\hspace{0pt plus 1fil}%
+  \swatch{higher}~higher error than geometry only\hspace{0pt plus 2fil}}\par}
+
+% dash lists in the body
+\newlist{dashes}{itemize}{1}
+\setlist[dashes]{label=--, leftmargin=1.5em, topsep=2pt, itemsep=1pt, parsep=0pt}
 
 % title block: left-aligned title, then author on the left and date on the right in one line
 \makeatletter
@@ -12,7 +45,7 @@
   \noindent{\large \@author\hfill\@date\par}\vspace{3em}}
 \makeatother
 
-\title{Task 4: Appearance-Aware Denoising Module}
+\title{Task 4: Colour-Weighted PGD}
 \author{L335 MiniProject}
 \date{\today}
 
@@ -29,8 +62,671 @@
 \item Compare geometry-only features, straightforward RGB fusion, and a learned gate controlling how strongly colour affects the correction.
 \item Keep the training data, module capacity, and training budget comparable.
 \end{itemize}
-% optional note below the list, aligned with the dashes:
-% \noindent\hspace*{1em}\textit{Note:} ...
 \vspace{1.3em}% gap before the first section; \section adds about 1.5em itself and the larger of the two wins
+
+\section{Introduction}
+
+\subsection{Idea}
+
+In Task~2 both baselines failed most on thin parts and narrow gaps, for example on the legs and struts of the chair.
+There, points of two different parts lie so close together that, once noise is added, a point's nearest neighbours come partly from the other part, and the denoiser pulls the point towards the wrong surface.
+We propose to let colour decide how much a neighbour counts: a neighbour with a clearly different colour probably belongs to another part or another surface and should count less, while a neighbour with the same colour probably lies on the same surface.
+Our first sketch built the weight from the colour similarity and the brightness difference of the two points.
+This report develops that idea into \emph{colour-weighted PGD}, a neighbourhood-weighting mechanism in the sense of the brief.
+The brief also allows the other route, a small residual module that corrects PGD's output afterwards.
+Such a module only sees the result after PGD has already mixed the neighbours, whereas a neighbourhood weighting changes the mixing itself, which is where the failure arises.
+
+We extend PGD rather than P2P-Bridge for two reasons.
+First, PGD was better than P2P-Bridge in all six settings of Task~2.
+Second, PGD already aggregates every point's neighbourhood with learned weights (Section~\ref{sec:pgd}), so there is one well-defined place where colour can change these weights.
+The released PGD checkpoint stays the starting point, and we compare it with four fine-tuned versions of itself that differ only in how much colour they see.
+
+\subsection{Outline}
+
+\begin{dashes}
+\item Section~\ref{sec:pgd} recalls how PGD denoises a point cloud and where it weights neighbours.
+\item Section~\ref{sec:method} describes colour-weighted PGD: the colour cues, where they enter, the four variants, what is trained, and two corrections that training needed.
+\item Section~\ref{sec:setup} describes the experiment on the Task~3 dataset (42 training, 6 validation and 12 test objects): data, training, learning rate, evaluation and, in Section~\ref{sec:comparable}, how we keep the comparison fair.
+\item Section~\ref{sec:results} reports and interprets the results on the Task~3 dataset.
+\item Section~\ref{sec:extended} repeats the experiment on the extended dataset (126 training, 24 validation and 42 test objects): first with the models trained on the Task~3 data, then retrained on all 126 objects.
+\item Section~\ref{sec:summary} summarises the findings and their limits, and Section~\ref{sec:code} lists the code and result files.
+\end{dashes}
+
+\noindent Throughout the report, CD, P2S and P2M are error measures, so \textbf{smaller is better} everywhere.
+
+\section{Background: how PGD denoises a point cloud}\label{sec:pgd}
+
+\paragraph{Patches.}
+PGD does not process the whole cloud at once.
+At test time it scales the noisy cloud into the unit sphere, picks $6N/1000$ seed points by farthest point sampling (60 seeds for $N = 10{,}000$ points), and takes the 1000 nearest points around each seed as a patch.
+The network predicts a displacement for every point of a patch, and each point keeps the prediction of the patch in which it lies most centrally.
+The whole procedure runs twice in a row (\texttt{niters 2}), as in Task~2's main setting.
+
+\paragraph{Network.}
+The network is an encoder--decoder over the points of a patch with 887,018 parameters.
+A start block turns each point's coordinates into a feature.
+Then four downsampling blocks follow, and each first aggregates every point's neighbourhood and then keeps a subset of the points.
+Four upsampling blocks bring the features back to all 1000 points, and on the way their skip features are replaced by entries of learned codebooks (a soft vector quantisation), which is PGD's main idea.
+A small head finally turns each point's feature into its displacement.
+
+\paragraph{How PGD weights the neighbours.}\label{par:rfe}
+In every downsampling block, the module \texttt{RFE} looks at the 16 nearest neighbours $j$ of each point $i$.
+For each neighbour it builds a geometric encoding of 10 numbers, namely the two positions $p_i$ and $p_j$, their difference $p_i - p_j$ and their distance $\lVert p_i - p_j \rVert$.
+Two layers turn this encoding into a feature $f_{ij}$, which is joined with the neighbour's current point feature $x_j$.
+A linear layer followed by a softmax over the 16 neighbours then gives each neighbour a weight $a_{ij}$ (one per feature channel), and the point's new feature is the weighted sum $\sum_j a_{ij} \odot [f_{ij}, x_j]$.
+PGD therefore does \emph{not} treat all neighbours equally.
+The equal-weight average over neighbours belongs to ScoreDenoise, on which both baselines build.
+PGD's weights are learned, but they depend only on geometry and on features computed from geometry, and this is exactly where we let colour in.
+
+\paragraph{The released checkpoint.}
+The authors trained PGD on the PU-Net training set, 40 shapes at 10K, 30K and 50K points with noise between 0.5 and 2\,\% and \emph{without colour}.
+We use their checkpoint unchanged as the reference \textbf{PGD (released)}.
+
+\section{Colour-weighted PGD}\label{sec:method}
+
+\subsection{Colour cues}\label{sec:cues}
+
+For every point $i$ and each of its 16 neighbours $j$ we compute two numbers, the \emph{colour cue}
+\begin{equation}
+c_{ij} = \tfrac{1}{100}\,\bigl(\,|L_i - L_j|,\ \lVert (a_i, b_i) - (a_j, b_j) \rVert\,\bigr).
+\label{eq:cue}
+\end{equation}
+$L$, $a$ and $b$ are the coordinates of the colour in the CIE Lab space, into which we convert the RGB values of the point cloud.
+Three choices are behind this definition.
+
+\begin{dashes}
+\item \textbf{Differences instead of absolute colours.} An absolute colour describes the object (a red mug), a difference between two neighbours describes an edge in the texture. A constant colour then gives zero cues, so every variant behaves like the geometry-only control on objects without texture and on PU-Net, which has no colour at all (we give every PU-Net point the same grey, and all cues are exactly zero). An absolute input of zero would instead mean ``black''.
+\item \textbf{Lab instead of RGB.} In Lab, equal distances correspond roughly to equally strong perceived differences, and the space separates brightness $L$ from chroma $(a, b)$. A brightness edge can come from texture or from shading, while a chroma edge comes almost always from the texture itself. Separating the two lets the network treat them differently, and it makes the grayscale ablation possible. ``RGB fusion'' in the brief refers to fusing the colour information without a gate; it uses the same colour information, only expressed in Lab.
+\item \textbf{Magnitudes divided by 100.} $L$ ranges from 0 to 100, so the cues lie roughly between 0 and 1, the same order as the coordinates in the unit sphere. Taking the magnitude $|L_i - L_j|$ drops the sign, i.e.\ whether the neighbour is darker or brighter (a limitation, see Section~\ref{sec:summary}).
+\end{dashes}
+
+\subsection{Where colour enters}\label{sec:where}
+
+The cue enters PGD in exactly one place, the neighbourhood weighting of the first downsampling block (\texttt{Rfe\_1} in the block \texttt{encoder\_blocks[1]}).
+We add a new linear map $W_c$ from the two cue values to the 48 channels of the first layer of the geometric encoding:
+\begin{equation}
+h_{ij} = W_g\,[\,p_i,\ p_j,\ p_i - p_j,\ \lVert p_i - p_j \rVert\,] + b + W_c\, \tilde c_{ij},
+\qquad W_c \in \mathbb{R}^{48 \times 2}.
+\label{eq:inject}
+\end{equation}
+$W_g$ and $b$ are PGD's own weights, and $\tilde c_{ij}$ is the cue after the variant has filtered it (Section~\ref{sec:variants}).
+Everything after this layer is PGD's own code: the feature $f_{ij}$ now also depends on colour, therefore the softmax weights $a_{ij}$ depend on colour, and colour decides how strongly each neighbour enters the point's feature (Figure~\ref{fig:method}).
+We chose this block for three reasons.
+It is the first place where PGD looks at neighbourhoods, it still works on all 1000 points of the patch (later blocks see subsets), so every point has its own measured colour, and a change at the start of the encoder can still influence every later block and the codebook matching.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=4pt]},
+  box/.style={draw=black!55, rounded corners=2pt, align=center, inner sep=3pt, minimum height=9mm},
+  pgd/.style={box, fill=pgdfill}, new/.style={box, fill=newfill}, arr/.style={->, thick, black!70}]
+\node[pgd, text width=36mm] (geo) at (-0.1,0) {geometric encoding of\\neighbour $j$: $p_i,\ p_j,\ p_i-p_j,\ \lVert p_i-p_j\rVert$};
+\node[pgd, text width=21mm] (wg) at (3.75,0) {first layer\\$W_g$: $10 \to 48$};
+\node[circle, draw=black!70, thick, inner sep=1.5pt] (plus) at (9.0,0) {$+$};
+\node[new, text width=17mm] (lab) at (-0.65,-1.65) {Lab colours\\of $i$ and $j$};
+\node[new, text width=25mm] (cue) at (2.35,-1.65) {cue $c_{ij}$ (Eq.~\ref{eq:cue})\\$|\Delta L|,\ \lVert \Delta ab \rVert$};
+\node[new, text width=27mm] (sel) at (5.75,-1.65) {variant filter $\tilde c_{ij}$\\(Table~\ref{tab:variants})};
+\node[new, text width=21mm] (wc) at (9.0,-1.65) {$W_c$: $2 \to 48$\\initialised to zero};
+\node[new, text width=50mm] (gate) at (5.75,-3.35) {gate (only \emph{gated}): surface variation,\\mean $|\Delta L|$, mean $\lVert \Delta ab \rVert$ $\to$ MLP $3{-}16{-}1$ $\to$ $g_i \in (0,1)$};
+\node[pgd, text width=34mm] (rest) at (13.35,0) {rest of the encoding\\(BatchNorm, ReLU, $48 \to 24$): $f_{ij}$};
+\node[pgd, text width=34mm] (score) at (13.35,-1.65) {neighbour weights $a_{ij}$:\\softmax over the 16 neighbours};
+\node[pgd, text width=34mm] (sum) at (13.35,-3.35) {$\sum_j a_{ij} \odot [f_{ij}, x_j]$, MLP\\$\to$ new feature of point $i$};
+\draw[arr] (geo) -- (wg);
+\draw[arr] (wg) -- (plus);
+\draw[arr] (lab) -- (cue);
+\draw[arr] (cue) -- (sel);
+\draw[arr] (sel) -- (wc);
+\draw[arr] (wc) -- (plus);
+\draw[arr] (cue.south) |- (gate.west);
+\draw[arr] (gate) -- (sel);
+\draw[arr] (plus) -- (rest);
+\draw[arr] (rest) -- (score);
+\draw[arr] (score) -- (sum);
+\end{tikzpicture}}
+\caption{Colour-weighted PGD inside \texttt{Rfe\_1} of PGD's first downsampling block, for one point $i$ and one of its 16 neighbours $j$. Blue: PGD's own computation (in this block all of it is fine-tuned). Orange: our additions. With $W_c = 0$ the block computes exactly what the released PGD computes. The rest of the network (all other blocks, the codebooks and the output head) is frozen.}
+\label{fig:method}
+\end{figure}
+
+\subsection{The four variants}\label{sec:variants}
+
+The brief asks for three kinds of input, and we add a fourth as an ablation.
+All four variants contain exactly the same modules, including $W_c$ and the gate, so they have the same number of parameters.
+They differ only in the cue $\tilde c_{ij}$ that reaches $W_c$ (Table~\ref{tab:variants}).
+
+\begin{table}[H]
+\centering\small\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Variant & Cue $\tilde c_{ij}$ that enters $W_c$ & Question it answers \\
+\midrule
+geometry only & $(0,\ 0)$ & What does the same fine-tuning achieve without any colour? This is the \textbf{control} for all colour comparisons. \\
+grayscale & $(|\Delta L|,\ 0)$ & Does brightness alone help? (our extra ablation) \\
+RGB fusion & $(|\Delta L|,\ \lVert \Delta ab \rVert)$ & Does colour help if it enters unfiltered (``straightforward RGB fusion'')? \\
+gated & $g_i \cdot (|\Delta L|,\ \lVert \Delta ab \rVert)$ & Does a learned gate that decides how much colour to trust help further? \\
+\bottomrule
+\end{tabularx}
+\caption{The four variants. $|\Delta L| = |L_i - L_j|/100$ and $\lVert \Delta ab \rVert = \lVert (a_i, b_i) - (a_j, b_j) \rVert/100$ as in Equation~\eqref{eq:cue}.}
+\label{tab:variants}
+\end{table}
+
+\paragraph{The gate.}
+For the gated variant, a small network computes one value $g_i \in (0, 1)$ per point and scales the cues of all 16 neighbours of that point with it.
+Its three inputs describe the neighbourhood.
+The first is the surface variation $3\lambda_1 / (\lambda_1 + \lambda_2 + \lambda_3)$, where $\lambda_1 \le \lambda_2 \le \lambda_3$ are the eigenvalues of the covariance of the 16 neighbour positions; it is 0 on a plane and grows on edges, corners and in noise.
+The other two are the mean $|\Delta L|$ and the mean $\lVert \Delta ab \rVert$ over the 16 neighbours.
+These go through a network with 3 inputs, 16 hidden units and one output, followed by a sigmoid.
+The gate sees geometry as well as colour because whether a colour edge can be trusted depends on the geometry around it: on a flat, printed surface (a board game) colour edges say nothing about the shape, while at a geometric edge they often coincide with it.
+The bias of its output layer starts at zero, so at the beginning the gate is about 0.5.
+
+\subsection{What is trained and what stays frozen}\label{sec:trained}
+
+\begin{table}[H]
+\centering\small\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xrl@{}}
+\toprule
+Part & Parameters & During fine-tuning \\
+\midrule
+PGD's first downsampling block (\texttt{encoder\_blocks[1]}) & 15,624 & trained \\
+\quad our colour map $W_c$ ($48 \times 2$, no bias) & 96 & trained \\
+\quad our gate ($3 \cdot 16 + 16 + 16 + 1$) & 81 & trained \\
+all other parts of PGD (start block, three downsampling blocks, decoder, head) & 871,394 & frozen \\
+\midrule
+total & 887,195 & 15,801 trained (1.8\,\%) \\
+\bottomrule
+\end{tabularx}
+\caption{Parameters of colour-weighted PGD. The released PGD has 887,018 parameters; our model adds the 177 of $W_c$ and the gate. The codebooks are buffers, not parameters, and stay frozen as well.}
+\label{tab:params}
+\end{table}
+
+\noindent We fine-tune the whole first downsampling block, not only the new colour map, for two reasons.
+First, with only $W_c$ and the gate trainable, the geometry-only control would have nothing to train, because its cue is zero, and the colour variants would be compared with an untrained model.
+Training the same block in every variant gives each the same capacity, and the geometry-only control then shows what fine-tuning on the new data achieves by itself.
+Second, in an early test the colour map alone did not learn.
+Fine-tuning is allowed: the brief asks to ``extend one pretrained baseline'' and to keep a ``training budget'' comparable, so training is expected.
+Freezing everything except one block and starting $W_c$ at zero keeps the change to PGD small.
+
+\paragraph{Every variant starts as the released PGD.}
+Because $W_c$ starts at zero, Equation~\eqref{eq:inject} reduces to PGD's own layer before the first training step, whatever the cue is.
+A test checks that every fresh model gives exactly the released PGD's output.
+On the GPU we also compare our denoising pipeline with PGD's own \texttt{patch\_based\_denoise}: the largest difference in any coordinate of a test cloud is $9.1 \cdot 10^{-5}$, the same for the released PGD and for all four fresh variants.
+It therefore comes from the pipeline, not from our module: we look up the 1000 points of a patch with \texttt{torch.cdist}, PGD with PyTorch3D's nearest-neighbour search, and the two break ties at patch borders differently.
+Our only other change to PGD's procedure is that the colours travel with the points through the patches.
+
+\subsection{Two corrections that training needed}\label{sec:fixes}
+
+The following two corrections apply to \emph{every} variant in the same way.
+They are not variants; without them, fine-tuning did not work at all.
+
+\paragraph{1. BatchNorm keeps PGD's statistics.}
+A BatchNorm layer normalises each channel with a mean and a variance.
+During training it uses the statistics of the current batch and updates stored running averages; in evaluation mode (\texttt{.eval()}) it uses the stored ones.
+In our first GPU run the trained block re-estimated these statistics on our batches, and the validation loss \emph{rose} above the released PGD (from 6.31 to 6.88 after 250 steps).
+A check with learning rate 0, i.e.\ without any weight change, reproduced the rise (6.45 to 7.04 in 40 steps), so it came from the statistics alone: our small GSO batches differ from PGD's training batches, and the frozen later blocks expect features normalised with the original statistics.
+All BatchNorm layers therefore stay in evaluation mode and keep PGD's statistics; their scale and shift weights are still trained.
+
+\paragraph{2. Exact gradients through the frozen codebooks.}
+PGD's decoder replaces a feature $z_e$ by its codebook entry $z_q$.
+For training, PGD uses the straight-through estimator: it computes $z_e + \mathrm{sg}(z_q - z_e)$, where $\mathrm{sg}$ stops the gradient.
+The value is $z_q$, but the gradient flows as if the replacement were the identity.
+This suits PGD's own training, because there the codebook entries follow the features by an exponential moving average.
+In our fine-tuning the codebooks are frozen, so the straight-through gradient describes a different function from the one we evaluate.
+We measured this on a GSO batch: a small step along the gradient reduced the loss 75 times less than the gradient predicted, and over 3000 steps the training loss did not decrease at all (6.46 to 6.52).
+PGD's quantisation is soft (a weighted combination of codebook entries) and therefore differentiable, so we compute the same value without the stop-gradient.
+This gives the exact gradient: the same small step then achieved 88\,\% of the predicted reduction.
+The forward value is identical to PGD's (tested), and PGD's own files are not changed.
+
+\section{Experimental setup on the Task 3 dataset}\label{sec:setup}
+
+\subsection{Data}
+
+We use the dataset of Task~3: 60 textured objects from Google Scanned Objects, each sampled to a point cloud of 10,000 points with the texture colour of each point.
+The objects were chosen by a ranking into four groups: objects whose colour edges coincide with geometric edges (agreement), objects with colour edges on flat geometry (texture only), objects with geometric edges and uniform colour (geometry only), and random objects.
+The split is by object, 42 for training, 6 for validation and 12 for testing, in the ratio 2:1:1:2 of the four groups in every split.
+
+Each cloud exists with three levels of geometric noise and two levels of colour noise.
+The geometric noise adds Gaussian noise with a standard deviation of 1, 2 or 2.5\,\% of the cloud's bounding radius to every coordinate, as in Task~2.
+The colour noise adds Gaussian noise with a standard deviation of 0 (``clean'') or 0.05 (``noisy'') to the RGB values in $[0,1]$.
+The two noises use independent random streams, so for a given object and geometric level the noisy positions are the same with clean and with noisy colours.
+This is why the noisy input, the released PGD and the geometry-only control have identical values in the clean and the noisy columns of the result tables: they do not use colour.
+
+\subsection{Training patches}
+
+Training uses patches, as PGD's own training does.
+For each patch, the loader picks an object and one of the six noise combinations at random, scales the clean and the noisy cloud with the clean cloud's bounding sphere (as PGD's training does), rotates both randomly, picks a random seed point and takes the 1000 noisy points nearest to it together with their clean counterparts and their colours.
+One pass over the training set has 100 patches per object, i.e.\ 4,200 patches.
+The validation set has 10 fixed patches per validation object (60 patches) without rotation, the same for every run.
+
+At test time, the clean cloud is unknown, so the test cloud is scaled with its own noisy bounding sphere, exactly as in PGD's \texttt{test.py}.
+This small difference between training and testing is PGD's own convention.
+
+\subsection{Training}
+
+\begin{dashes}
+\item \textbf{Loss:} PGD's training loss, InfoCD, between the denoised patch and the clean patch. In PGD's implementation it reduces to half the sum of the nearest-neighbour distances in both directions (not squared); a loss of 6.31 corresponds to a mean distance of about 0.0126 in units of the object radius.
+\item \textbf{Optimiser:} Adam with a constant learning rate of $10^{-4}$ (Section~\ref{sec:lr}), mixed precision on a Colab T4 GPU.
+\item \textbf{Budget:} 3000 steps with 8 patches each, i.e.\ 24,000 patches or about 5.7 passes over the training set. One run takes about 13 minutes.
+\item \textbf{Checkpoint:} the validation loss is computed before training and every 250 steps, and the weights with the lowest validation loss are kept.
+\item \textbf{Seeds:} every variant is trained with the seeds 2025, 2026 and 2027. The seed fixes the order and content of the training patches and the random initial weights of the gate. For a given seed, all variants see exactly the same patches in the same order (tested).
+\end{dashes}
+
+\subsection{Learning rate}\label{sec:lr}
+
+We chose the learning rate once, on the geometry-only control (seed 2025), from $\{10^{-5}, 10^{-4}, 10^{-3}\}$ by the best validation loss: 6.2672, 6.2392 and 6.2413.
+$10^{-4}$ won and is used for all variants and seeds.
+Choosing it on the control means the choice cannot favour a colour variant.
+If anything it favours the control, since a separate search for each colour variant could only have helped that variant.
+
+\subsection{Comparability}\label{sec:comparable}
+
+The brief requires the training data, the module capacity and the training budget to stay comparable.
+This requirement concerns the variants that are compared with each other, i.e.\ the three kinds of input of the brief and our grayscale ablation.
+Table~\ref{tab:comparable} lists the numbers, and for orientation also those of the released PGD.
+
+\begin{table}[H]
+\centering\small\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & PGD (released), trained by its authors & Our four variants, each \\
+\midrule
+Training data & PU-Net training set: 40 shapes at 10K, 30K and 50K points, noise 0.5--2\,\%, no colour & Task~3 training set: 42 GSO objects at 10K points, noise 1, 2 and 2.5\,\% $\times$ colour noise 0 and 0.05; the same patches in the same order for every variant (per seed) \\
+Capacity & all 887,018 parameters trained (codebooks by moving average) & 887,195 parameters, of which the same 15,801 are trained in every variant \\
+Budget & 1000 patches per shape and epoch (120,000 per epoch), batch 20, learning rate $5 \cdot 10^{-4}$ halved on plateaus, up to 800 epochs & 3000 steps $\times$ 8 patches = 24,000 patches, Adam, constant learning rate $10^{-4}$, best of 12 validation checkpoints, 3 seeds \\
+\bottomrule
+\end{tabularx}
+\caption{Training data, capacity and budget. The released PGD's numbers come from the default settings of its \texttt{train.py}; which epoch the released checkpoint is from is not documented.}
+\label{tab:comparable}
+\end{table}
+
+\paragraph{Among the variants the requirement holds.}
+Every variant has the same data, the same patches in the same order, the same 15,801 trainable parameters, the same number of steps, the same learning rate, the same checkpoint rule and the same seeds.
+One detail is worth stating: the \emph{number} of parameters is identical, but not all of them are used in every variant.
+In the geometry-only control, $W_c$ only ever receives zeros and, having no bias, never changes, and the gate is not used; the grayscale variant uses half of $W_c$ and no gate, and RGB fusion uses no gate.
+The difference is at most 177 parameters (1.1\,\% of the trainable ones), and it is the usual form of an input ablation: same architecture, one input removed.
+
+\paragraph{How the comparison with the released PGD stays meaningful.}
+The released PGD is \emph{not} budget-matched with our variants, and cannot be: it was trained by its authors on other data, with five times our whole budget in every single epoch, while our variants additionally see 3000 steps of GSO data.
+A colour variant that beats the released PGD might therefore win only because it was fine-tuned on GSO.
+This is what the geometry-only control is for.
+We read every result in two steps:
+\begin{dashes}
+\item \textbf{PGD (released) $\to$ geometry only:} the effect of fine-tuning one block on GSO, without colour.
+\item \textbf{geometry only $\to$ grayscale, RGB fusion, gated:} the effect of colour, under identical data, capacity and budget.
+\end{dashes}
+Only the second step answers the question of the brief.
+The first step tells us how much of the total gain over the released PGD is due to the data rather than to colour.
+
+\subsection{Evaluation}\label{sec:eval}
+
+\paragraph{Denoising.} Every model denoises the test clouds exactly as PGD's \texttt{test.py} does (patch size 1000, 60 patches per cloud, two iterations), at all three noise levels.
+We process 20 patches at a time instead of one, which changes coordinates by at most $2 \cdot 10^{-6}$.
+
+\paragraph{Metrics on GSO.} Each of the 12 test objects is denoised in all six noise combinations.
+\begin{dashes}
+\item \textbf{CD} (Chamfer distance, $\times 10^4$), as in Task~2: both the denoised and the clean cloud are scaled with the clean cloud's unit sphere; for every point the squared distance to the nearest point of the other cloud is averaged, in both directions, and the two averages are added. CD penalises points off the surface as well as gaps and clumps.
+\item \textbf{P2S} (point-to-surface distance, $\times 10^6$): for every denoised point the squared distance to the closest point of the object's original mesh, in units of the clean cloud's bounding radius, averaged over the points. P2S only asks whether the points lie on the true surface. The meshes are the original GSO meshes from the same Hugging Face source and revision as the Task~3 data; the clean clouds lie on them up to $10^{-14}$, which we check for every object.
+\end{dashes}
+
+\paragraph{Metrics on PU-Net.} We also run every model on the 20 PU-Net test shapes of Task~2 at 10K points and 1, 2 and 2.5\,\% noise, with CD and P2M ($\times 10^4$) exactly as in Task~2.
+P2M is PyTorch3D's point-to-mesh distance, which measures the squared distances from the points to the mesh faces and from the faces to the points, with the default \texttt{min\_triangle\_area} of 0.005.
+PU-Net has no colour, so all cues are zero and every variant reduces to its geometric part.
+This measures whether fine-tuning on GSO changed PGD's behaviour on its original data.
+Our pipeline reproduces Task~2's PGD numbers at 1 and 2\,\% exactly (CD 1.798 and 2.430, P2M 0.469 and 0.729); at 2.5\,\% we use two iterations instead of the three of PGD's README, so these values (2.670 and 0.910) differ slightly from Task~2's 2.634 and 0.908.
+
+\paragraph{Averaging and statistics.}
+A model's result for one setting is the mean over the test objects.
+For the trained variants, each seed is averaged first, and the tables report the mean over the three seeds; where we give $\pm$, it is the standard deviation over the seeds and shows how much a result depends on the random seed.
+To test the colour effect, we compare each colour variant with the geometry-only control in pairs: same object, same noise combination, same seed.
+\begin{dashes}
+\item \textbf{Change:} the relative difference $(\text{variant} - \text{control})/\text{control}$, averaged over all pairs. Negative means that colour helps.
+\item \textbf{Objects better:} for how many test objects the variant's error, averaged over seeds and settings, is lower than the control's.
+\item \textbf{$p$:} the Wilcoxon signed-rank test on these per-object differences. It asks whether the differences fall on one side of zero more consistently than chance would explain, without assuming a normal distribution. $p < 0.05$ (bold) counts as significant. With 12 objects the smallest possible $p$ is 0.0005, reached only if all 12 objects improve.
+\end{dashes}
+
+\section{Results on the Task 3 dataset}\label{sec:results}
+
+\subsection{Training}
+
+All runs start from the released PGD's validation loss, 6.3112, and end between 6.232 and 6.247 (Table~\ref{tab:training}).
+Fine-tuning lowers the validation loss by about 1\,\%.
+The differences between the variants are below 0.01 and of the same size as the spread over seeds, a first sign that the colour effect is small.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & Best validation loss (mean $\pm$ s.d.\ over 3 seeds) & Minutes per run \\
+\midrule
+before training (= PGD released) & 6.3112 & -- \\
+geometry only & 6.2427 $\pm$ 0.0042 & 12.8 \\
+grayscale & 6.2337 $\pm$ 0.0025 & 12.8 \\
+RGB fusion & 6.2418 $\pm$ 0.0038 & 12.8 \\
+gated & 6.2392 $\pm$ 0.0048 & 12.9 \\
+\bottomrule
+\end{tabular}
+\caption{Validation loss (InfoCD on the 60 validation patches) on the Task~3 dataset.}
+\label{tab:training}
+\end{table}
+
+\subsection{Overview}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & CD ($\times 10^4$) & vs PGD & P2S ($\times 10^6$) & vs PGD \\
+\midrule
+Noisy input & 7.134 & $+111.4\,\%$ & 307.62 & $+764.2\,\%$ \\
+PGD (released) & 3.375 &  & 35.59 &  \\
+\midrule
+geometry only & 3.258 $\pm$ 0.002 & $-3.5\,\%$ & 33.12 $\pm$ 0.34 & $-6.9\,\%$ \\
+grayscale & 3.250 $\pm$ 0.013 & $-3.7\,\%$ & 33.02 $\pm$ 0.40 & $-7.2\,\%$ \\
+RGB fusion & 3.244 $\pm$ 0.026 & $-3.9\,\%$ & 32.94 $\pm$ 1.16 & $-7.5\,\%$ \\
+gated & 3.251 $\pm$ 0.007 & $-3.7\,\%$ & 33.20 $\pm$ 0.20 & $-6.7\,\%$ \\
+\bottomrule
+\end{tabular}
+\caption{GSO test set of the Task~3 dataset (12 objects), mean over all six noise combinations. $\pm$: standard deviation over the three seeds.}
+\label{tab:t3overall}
+\end{table}
+
+\noindent Table~\ref{tab:t3overall} answers the question of the introduction in its two steps.
+Fine-tuning alone (geometry only) lowers CD by 3.5\,\% and P2S by 6.9\,\% compared with the released PGD.
+Adding colour changes the result by at most 0.4\,\% in CD and 0.6\,\% in P2S, and the direction is not even the same for both metrics: RGB fusion has the lowest mean CD and P2S, the gated variant has a higher P2S than the control.
+These differences are smaller than the spread over seeds.
+RGB fusion, for example, reaches a CD of 3.232, 3.274 and 3.225 with the three seeds, while the control stays between 3.256 and 3.260; one seed alone would have suggested a clear gain or a clear loss.
+
+\subsection{Results per noise setting}\label{sec:t3settings}
+
+Tables~\ref{tab:t3cd} and~\ref{tab:t3p2s} split the overview by setting.
+Each column is one combination of geometric noise (1, 2 or 2.5\,\%) and colour noise (clean or noisy), the last column is the mean over all six.
+The cells of the three colour variants are green where their error is lower than that of the geometry-only control in the same column and red where it is higher.
+
+\begin{table}[H]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}l*{7}{>{\centering\arraybackslash}X}@{}}
+\toprule
+ & \multicolumn{2}{c}{1\,\% noise} & \multicolumn{2}{c}{2\,\% noise} & \multicolumn{2}{c}{2.5\,\% noise} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+ & \cellcolor{cleancol}clean & \cellcolor{noisycol}noisy & \cellcolor{cleancol}clean & \cellcolor{noisycol}noisy & \cellcolor{cleancol}clean & \cellcolor{noisycol}noisy & mean \\
+\midrule
+Noisy input & 3.474 & 3.474 & 7.801 & 7.801 & 10.128 & 10.128 & 7.134 \\
+PGD (released) & 2.890 & 2.890 & 3.486 & 3.486 & 3.750 & 3.750 & 3.375 \\
+geometry only & 2.533 & 2.533 & 3.466 & 3.466 & 3.775 & 3.775 & 3.258 \\
+grayscale & \lo{2.526} & \lo{2.532} & \lo{3.463} & \lo{3.465} & \lo{3.759} & \lo{3.758} & \lo{3.250} \\
+RGB fusion & \lo{2.499} & \lo{2.512} & \lo{3.444} & \lo{3.463} & \lo{3.772} & \lo{3.771} & \lo{3.244} \\
+gated & \lo{2.515} & \hi{2.537} & \lo{3.450} & \hi{3.474} & \lo{3.767} & \lo{3.765} & \lo{3.251} \\
+\bottomrule
+\end{tabularx}
+\legend
+\caption{CD ($\times 10^4$) per setting on the Task~3 test set, mean over 12 objects and 3 seeds. ``clean''/``noisy'' refers to the colour noise of the input.}
+\label{tab:t3cd}
+\end{table}
+
+\begin{table}[H]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}l*{7}{>{\centering\arraybackslash}X}@{}}
+\toprule
+ & \multicolumn{2}{c}{1\,\% noise} & \multicolumn{2}{c}{2\,\% noise} & \multicolumn{2}{c}{2.5\,\% noise} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+ & \cellcolor{cleancol}clean & \cellcolor{noisycol}noisy & \cellcolor{cleancol}clean & \cellcolor{noisycol}noisy & \cellcolor{cleancol}clean & \cellcolor{noisycol}noisy & mean \\
+\midrule
+Noisy input & 92.19 & 92.19 & 330.92 & 330.92 & 499.75 & 499.75 & 307.62 \\
+PGD (released) & 26.42 & 26.42 & 35.91 & 35.91 & 44.45 & 44.45 & 35.59 \\
+geometry only & 19.09 & 19.09 & 35.67 & 35.67 & 44.61 & 44.61 & 33.12 \\
+grayscale & \lo{18.81} & \lo{18.97} & \hi{35.74} & \hi{35.86} & \lo{44.40} & \lo{44.35} & \lo{33.02} \\
+RGB fusion & \lo{18.23} & \lo{18.94} & \lo{34.92} & \hi{35.72} & \hi{45.03} & \hi{44.81} & \lo{32.94} \\
+gated & \lo{18.34} & \hi{19.38} & \lo{35.33} & \hi{36.44} & \hi{44.93} & \hi{44.75} & \hi{33.20} \\
+\bottomrule
+\end{tabularx}
+\legend
+\caption{P2S ($\times 10^6$) per setting on the Task~3 test set, mean over 12 objects and 3 seeds.}
+\label{tab:t3p2s}
+\end{table}
+
+\paragraph{Fine-tuning helps at low noise only.}
+The gain of the geometry-only control over the released PGD comes almost entirely from 1\,\% noise, where CD drops by 12\,\% (2.890 to 2.533) and P2S by 28\,\% (26.42 to 19.09).
+At 2\,\% the two are nearly equal, and at 2.5\,\% the fine-tuned model is slightly worse (CD $+0.7\,\%$, P2S $+0.4\,\%$).
+We have not isolated the cause.
+Three candidates are that the checkpoint is chosen by the validation loss over all noise levels together, that the train/test difference in scaling (clean vs.\ noisy bounding sphere) grows with the noise, and that PGD's README prescribes three instead of two iterations at 2.5\,\%.
+
+\paragraph{Colour helps most at low noise and with clean colours.}
+Figure~\ref{fig:t3effect} shows the change of each colour variant relative to the control in every setting.
+The clearest gains appear at 1\,\% noise with clean colours (RGB fusion: CD $-1.1\,\%$, P2S $-1.5\,\%$).
+With noisy colours the gain shrinks or turns into a loss; in P2S all three variants are worse than the control at 1 and 2\,\% noise with noisy colours, the gated variant by 2.0 and 2.5\,\%.
+At 2.5\,\% noise the colour effect is close to zero in CD and mixed in P2S.
+A plausible explanation is that at low noise the remaining error lies mostly at edges and fine structure, where colour edges can tell PGD which neighbours belong together, while at high noise the error is dominated by how far every point is displaced, and colour carries no information about that distance.
+The gate was meant to switch colour off where it is unreliable, but it does not protect against colour noise: the gated variant loses the most when the colours are noisy.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/colour_effect_task3_dataset.pdf}
+\caption{Change of CD and P2S of each colour variant relative to the geometry-only control on the Task~3 test set, per setting (geometric noise; clean or noisy colours). Negative values mean that colour helps. Each bar is the mean relative change over 12 objects and 3 seeds (\nolinkurl{src/evaluation/plot_task4.py}; numbers in \nolinkurl{summary/colour_vs_geometry*.csv}).}
+\label{fig:t3effect}
+\end{figure}
+
+\subsection{Is the colour effect real?}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{CD} & \multicolumn{3}{c}{P2S} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+ & change & objects better & $p$ & change & objects better & $p$ \\
+\midrule
+grayscale & $-0.16\,\%$ & 8/12 & 0.151 & $+0.35\,\%$ & 7/12 & 0.850 \\
+RGB fusion & $-0.41\,\%$ & 10/12 & \textbf{0.027} & $+0.19\,\%$ & 5/12 & 0.970 \\
+gated & $-0.14\,\%$ & 8/12 & 0.233 & $+0.62\,\%$ & 4/12 & 0.204 \\
+\bottomrule
+\end{tabular}
+\caption{Colour variants against the geometry-only control on the Task~3 test set (paired by object, setting and seed; Section~\ref{sec:eval}).}
+\label{tab:t3paired}
+\end{table}
+
+\noindent Only one of the six comparisons in Table~\ref{tab:t3paired} is significant: RGB fusion lowers CD on 10 of the 12 test objects ($p = 0.027$).
+In P2S, no colour variant is better than the control; the per-seed P2S effect of RGB fusion is $-2.8$, $+4.5$ and $-3.3\,\%$.
+The CD gain of RGB fusion therefore does not come from points that lie closer to the true surface.
+With only 12 test objects, effects of a few tenths of a percent are hard to separate from chance, which is the main reason for the experiment on the extended dataset in Section~\ref{sec:extended}.
+
+\subsection{PU-Net: the price of fine-tuning}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{1\,\%} & \multicolumn{2}{c}{2\,\%} & \multicolumn{2}{c}{2.5\,\%} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+ & CD & P2M & CD & P2M & CD & P2M \\
+\midrule
+Noisy input & 3.690 & 1.603 & 7.939 & 4.772 & 10.510 & 7.005 \\
+PGD (released) & 1.798 & 0.469 & 2.430 & 0.729 & 2.670 & 0.910 \\
+geometry only & 1.851 & 0.504 & 2.533 & 0.795 & 2.752 & 0.958 \\
+grayscale & 1.859 & 0.509 & 2.540 & 0.801 & 2.764 & 0.964 \\
+RGB fusion & 1.864 & 0.510 & 2.540 & 0.794 & 2.786 & 0.971 \\
+gated & 1.855 & 0.505 & 2.531 & 0.790 & 2.771 & 0.966 \\
+\bottomrule
+\end{tabular}
+\caption{PU-Net test set (20 shapes, 10K points, no colour), CD and P2M ($\times 10^4$), models trained on the Task~3 dataset.}
+\label{tab:t3punet}
+\end{table}
+
+\noindent On PU-Net, every fine-tuned model is worse than the released PGD (Table~\ref{tab:t3punet}): CD rises by 3.4 to 4.2\,\% and P2M by 7.1 to 7.9\,\% on average over the three noise levels.
+Since all cues are zero on PU-Net, this is the effect of the changed geometric weights of the first block, the same for all variants.
+It is not overfitting to a test set, as the models never saw PU-Net during fine-tuning; it is a domain shift: one block of PGD adapts to GSO's objects and loses a little of its fit to PU-Net's shapes.
+For the colour question this does not matter, because it affects the control and the colour variants equally.
+
+\subsection{Summary on the Task 3 dataset}
+
+\begin{dashes}
+\item Fine-tuning one block of PGD on GSO lowers CD by 3.5\,\% and P2S by 6.9\,\% on the GSO test set, mostly at 1\,\% noise, and costs 3.4 to 4.2\,\% CD on PU-Net.
+\item On top of this, colour changes the error by less than 0.5\,\% on average. Only RGB fusion improves CD significantly ($p = 0.027$), and no variant improves P2S.
+\item Where colour helps, it helps at low geometric noise with clean colours; noisy colours remove the gain, and the gate does not prevent this.
+\item The effects are as large as the differences between seeds, and 12 test objects are too few to resolve them reliably.
+\end{dashes}
+
+\section{Additionally: the extended dataset}\label{sec:extended}
+
+\subsection{Why and what}
+
+Twelve test objects are too few for an effect of a few tenths of a percent, and the team agreed on one larger common test set for Task~4.
+For this, the Task~3 dataset was extended with 150 further GSO objects.
+They were selected with the same ranking and in the same ratio of the four groups (2:1:1:2), none of them is one of the original 60 or a variant of the same product, and their noise was generated in the same way.
+The combined split (\nolinkurl{src/data/combine_splits.py}) uses
+\begin{dashes}
+\item for training the 42 Task~3 training objects plus 84 new ones (126),
+\item for validation 24 new objects,
+\item for testing 42 new objects.
+\end{dashes}
+The script checks that the extension was built on exactly our Task~3 selection, that no object appears twice, and that every object has all seven files.
+The Task~3 validation and test objects are not part of the extended split, so its test set contains only objects that none of our models has seen.
+
+We ask two questions:
+\begin{dashes}
+\item Do the conclusions of Section~\ref{sec:results} hold on 42 instead of 12 test objects? For this we evaluate the models trained on the 42 Task~3 training objects on the new test set.
+\item Does more training data help? For this we retrain all variants on the 126 training objects.
+\end{dashes}
+
+\subsection{Setup}
+
+Everything stays as in Section~\ref{sec:setup}, including the 3000 steps of 8 patches, except the data.
+With 126 objects one pass has 12,600 patches, so the same budget now covers about 1.9 passes instead of 5.7: the models see more different objects but each object less often.
+The validation set has 240 fixed patches.
+
+\paragraph{Learning rate.}
+On the 126 objects, the learning-rate search on the control gave validation losses of 6.5094, 6.4770 and 6.4699 for $10^{-5}$, $10^{-4}$ and $10^{-3}$, so $10^{-3}$ won by 0.007.
+That is less than the difference between two executions of the identical $10^{-3}$ run on the Task~3 data (6.2413 and 6.2529), so the two rates are indistinguishable.
+We kept $10^{-4}$ so that the comparison of 42 and 126 training objects changes nothing but the data.
+
+\paragraph{Models trained on the Task 3 data.}
+The models trained on 42 objects that we evaluate here come from a second execution of the identical training as in Section~\ref{sec:results} (same configuration and seeds).
+GPU training is not bit-exact, so their weights differ slightly from the first execution: the best validation losses differ by 0.004 on average and at most 0.010, about as much as two identical runs.
+
+\subsection{Overview}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+ & & CD ($\times 10^4$) & vs PGD & P2S ($\times 10^6$) & vs PGD \\
+\midrule
+ & Noisy input & 7.574 & $+96.9\,\%$ & 317.53 & $+641.9\,\%$ \\
+ & PGD (released) & 3.846 &  & 42.80 &  \\
+\midrule
+\multirow{4}{*}{\shortstack[l]{trained on\\42 objects}} & geometry only & 3.740 $\pm$ 0.006 & $-2.8\,\%$ & 42.32 $\pm$ 0.55 & $-1.1\,\%$ \\
+ & grayscale & 3.693 $\pm$ 0.013 & $-4.0\,\%$ & 40.03 $\pm$ 0.69 & $-6.5\,\%$ \\
+ & RGB fusion & 3.695 $\pm$ 0.010 & $-3.9\,\%$ & 40.33 $\pm$ 0.68 & $-5.8\,\%$ \\
+ & gated & 3.704 $\pm$ 0.010 & $-3.7\,\%$ & 40.50 $\pm$ 0.55 & $-5.4\,\%$ \\
+\midrule
+\multirow{4}{*}{\shortstack[l]{trained on\\126 objects}} & geometry only & 3.691 $\pm$ 0.021 & $-4.0\,\%$ & 40.51 $\pm$ 1.10 & $-5.4\,\%$ \\
+ & grayscale & 3.666 $\pm$ 0.003 & $-4.7\,\%$ & 38.87 $\pm$ 0.34 & $-9.2\,\%$ \\
+ & RGB fusion & 3.675 $\pm$ 0.025 & $-4.4\,\%$ & 39.36 $\pm$ 1.09 & $-8.0\,\%$ \\
+ & gated & 3.666 $\pm$ 0.014 & $-4.7\,\%$ & 39.11 $\pm$ 0.63 & $-8.6\,\%$ \\
+\bottomrule
+\end{tabular}
+\caption{GSO test set of the extended dataset (42 new objects), mean over all six noise combinations. $\pm$: standard deviation over the three seeds.}
+\label{tab:extoverall}
+\end{table}
+
+\noindent The new test objects are harder for PGD than the Task~3 test objects (CD 3.846 against 3.375), so absolute numbers cannot be compared between Tables~\ref{tab:t3overall} and~\ref{tab:extoverall}; only the changes can.
+
+\paragraph{Models trained on 42 objects.}
+On the new test set, fine-tuning without colour helps less than on the Task~3 test set (P2S only $-1.1\,\%$), while all three colour variants gain clearly more (P2S $-5.4$ to $-6.5\,\%$).
+Here, colour makes a visible difference on objects that the models have never seen.
+
+\paragraph{Models trained on 126 objects.}
+More training data helps every variant: the control improves from 3.740 to 3.691 in CD ($-1.3\,\%$) and from 42.32 to 40.51 in P2S ($-4.3\,\%$).
+The colour variants improve less (CD $-0.5$ to $-1.0\,\%$, P2S $-2.4$ to $-3.4\,\%$), so the control catches up, and the colour gain in CD shrinks from about 0.6 to 0.8\,\% to about 0.3 to 0.4\,\% (Table~\ref{tab:extpaired}).
+The best models (grayscale and gated) end 4.7\,\% below the released PGD in CD and 8.6 to 9.2\,\% in P2S.
+
+\subsection{Is the colour effect real?}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{CD} & \multicolumn{3}{c}{P2S} \\
+\cmidrule(lr){3-5}\cmidrule(l){6-8}
+ & & change & objects better & $p$ & change & objects better & $p$ \\
+\midrule
+\multirow{3}{*}{\shortstack[l]{trained on\\42 objects}} & grayscale & $-0.82\,\%$ & 35/42 & \textbf{$<$\,0.001} & $-2.42\,\%$ & 30/42 & \textbf{$<$\,0.001} \\
+ & RGB fusion & $-0.77\,\%$ & 29/42 & \textbf{0.002} & $-1.80\,\%$ & 20/42 & 0.776 \\
+ & gated & $-0.60\,\%$ & 26/42 & \textbf{0.020} & $-1.56\,\%$ & 23/42 & 0.450 \\
+\midrule
+\multirow{3}{*}{\shortstack[l]{trained on\\126 objects}} & grayscale & $-0.38\,\%$ & 20/42 & 0.214 & $-1.27\,\%$ & 27/42 & \textbf{$<$\,0.001} \\
+ & RGB fusion & $-0.26\,\%$ & 28/42 & \textbf{0.016} & $-0.88\,\%$ & 30/42 & \textbf{$<$\,0.001} \\
+ & gated & $-0.43\,\%$ & 26/42 & \textbf{0.034} & $-1.62\,\%$ & 27/42 & \textbf{0.013} \\
+\bottomrule
+\end{tabular}
+\caption{Colour variants against the geometry-only control of the same training set on the extended test set (paired by object, setting and seed).}
+\label{tab:extpaired}
+\end{table}
+
+\noindent With 42 test objects, the picture becomes clearer than in Table~\ref{tab:t3paired} (Table~\ref{tab:extpaired}).
+Every colour variant lowers both errors on average, and 9 of the 12 comparisons are significant.
+\begin{dashes}
+\item Trained on 42 objects, all three colour variants improve CD significantly, and grayscale also improves P2S (on 30 of 42 objects). RGB fusion and gated lower the mean P2S by 1.8 and 1.6\,\%, but only on 20 and 23 of the 42 objects, so their mean comes from a few objects with large gains.
+\item Trained on 126 objects, all three improve P2S significantly (by 0.9 to 1.6\,\%), and RGB fusion and gated also improve CD. The gains are smaller than with 42 training objects but more consistent across objects.
+\item Grayscale is about as good as full colour, and after training on 42 objects it is the best variant in both metrics. Most of the useful information therefore lies in brightness differences, and chroma adds little.
+\item The gate is not better than plain fusion in a consistent way: it is best for P2S after training on 126 objects and worst for CD after training on 42.
+\end{dashes}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/colour_effect_extended_dataset.pdf}
+\caption{Change of CD and P2S of each colour variant relative to the geometry-only control of the same training set on the extended test set (42 objects), per setting. Top: trained on the 42 Task~3 objects; bottom: trained on 126 objects. Negative values mean that colour helps.}
+\label{fig:exteffect}
+\end{figure}
+
+\noindent Per setting (Figure~\ref{fig:exteffect}), the pattern of Section~\ref{sec:t3settings} returns: the gains are largest at 1\,\% noise with clean colours (up to $-2.0\,\%$ CD and $-5.2\,\%$ P2S), smaller with noisy colours, and close to zero at 2.5\,\% noise.
+The detailed tables per setting are in \nolinkurl{results/task4/colour_weighted_pgd/extended_dataset/summary/} (\texttt{gso\_cd.csv}, \texttt{gso\_p2s.csv}).
+On PU-Net nothing changes: the models trained on 126 objects are 3.3 to 4.3\,\% worse in CD and 6.1 to 7.1\,\% worse in P2M than the released PGD, about as much as those trained on 42 objects.
+
+\section{Summary and limitations}\label{sec:summary}
+
+\paragraph{Answer to the brief.}
+We extended PGD with a colour-dependent neighbourhood weighting in its first downsampling block and compared geometry-only features, RGB fusion, a learned gate and a grayscale ablation under identical training data, capacity (15,801 trainable parameters) and budget (3000 steps of 8 patches, same learning rate, three seeds).
+\begin{dashes}
+\item Compared with the released PGD, all fine-tuned variants are better on GSO: by 3.5 to 3.9\,\% in CD on the Task~3 test set and by up to 4.7\,\% in CD and 9.2\,\% in P2S on the extended test set after training on 126 objects.
+\item Most of this gain comes from fine-tuning on GSO, which the geometry-only control shows. Colour adds a small but, on 42 test objects, consistent improvement of about 0.3 to 0.8\,\% in CD and 0.9 to 2.4\,\% in P2S.
+\item On the 12 Task~3 test objects this effect is not resolvable: only RGB fusion improves CD significantly, and none improves P2S.
+\item Colour helps where geometric noise is low and colours are clean. Brightness alone (grayscale) is as useful as full colour, and the learned gate does not beat plain fusion.
+\end{dashes}
+
+\paragraph{Limitations.}
+\begin{dashes}
+\item The colour effect is of the same order as the differences between seeds. Three seeds per variant are enough to see this but not to rank the colour variants against each other.
+\item The gate computes one value per point from three summary numbers. A gate per neighbour, or with more informative inputs, might behave differently.
+\item Colour enters only one block, and the cue drops the sign of the brightness difference, which might distinguish shading from texture. GSO's textures also contain baked-in shading, so a brightness edge is not always a texture edge.
+\item Fine-tuning specialises PGD to GSO: on PU-Net every fine-tuned model is 3 to 4\,\% worse in CD. At 2.5\,\% noise the fine-tuned models are not better than the released PGD on GSO either.
+\item The learning rate was chosen on the control only, and the budget of 3000 steps was not varied.
+\end{dashes}
+
+\section{Code and results}\label{sec:code}
+
+\begin{table}[H]
+\centering\footnotesize\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+File & Content \\
+\midrule
+\texttt{src/pgd/loader.py} & loads the released PGD (\texttt{get\_frozen\_pgd}) \\
+\texttt{src/pgd/denoise.py} & PGD's test-time procedure with colours that travel with the points \\
+\texttt{src/models/colour\_weighted\_pgd.py} & colour cues, variants, gate, $W_c$, frozen BatchNorm, exact codebook gradient \\
+\texttt{src/data/gso\_patches.py} & training and validation patches \\
+\texttt{src/training/train.py} & training loop, validation, checkpoint \\
+\texttt{configs/task4/colour\_weighted\_pgd\_*.yaml} & settings for the Task~3 and the extended dataset \\
+\texttt{src/data/combine\_splits.py} & builds and checks the extended split \\
+\texttt{src/data/gso\_meshes.py}, \texttt{src/data/punet.py} & GSO meshes for P2S, PU-Net test data \\
+\texttt{src/evaluation/evaluate\_task4.py}, \texttt{metrics.py} & denoising of the test sets, CD, P2S, P2M \\
+\texttt{src/evaluation/summarise\_task4.py} & all tables and the paired comparison \\
+\texttt{src/evaluation/plot\_task4.py} & Figures~\ref{fig:t3effect} and~\ref{fig:exteffect} \\
+\texttt{src/evaluation/gate\_task4.py} & values of the learned gate of the gated models \\
+\texttt{tests/gpu/check\_cuda\_equivalence.py} & comparison with PGD's own denoising on the GPU \\
+\texttt{notebooks/L335\_MVP\_Task4.ipynb} & runs everything on Colab: one section per dataset \\
+\texttt{results/task4/colour\_weighted\_pgd/} & \texttt{task3\_dataset/} and \texttt{extended\_dataset/}, each with \texttt{summary/}, \texttt{lr\_choice.json} and \texttt{checks/} \\
+\bottomrule
+\end{tabularx}
+\caption{Where to find the code and the results.}
+\label{tab:code}
+\end{table}
 
 \end{document}

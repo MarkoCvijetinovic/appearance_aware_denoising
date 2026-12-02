@@ -29,6 +29,8 @@ results/task4/colour_weighted_pgd/*/summary/*
 !results/task4/colour_weighted_pgd/*/summary/overall.csv
 !results/task4/colour_weighted_pgd/*/summary/colour_vs_geometry.csv
 !results/task4/colour_weighted_pgd/*/summary/colour_vs_geometry_p2s.csv
+!results/task4/colour_weighted_pgd/*/summary/gate.csv
+results/task4/colour_weighted_pgd/*/gate/
 results/task5/colour_weighted_pgd/*/eval/
 results/task5/colour_weighted_pgd/*/*.log
 results/task5/colour_weighted_pgd/*/summary/*
