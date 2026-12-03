@@ -1183,6 +1183,76 @@ To test the colour effect, we compare each colour variant with the geometry-only
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
+\section{Encoder results on the initial dataset}\label{sec:initial}
+
+All runs start from the released PGD's validation loss of 6.3112 and end between 6.232 and 6.247, so fine-tuning lowers it by about 1\,\%, and the differences between the variants are below 0.01, about as large as the spread over seeds.
+Table~\ref{tab:t3overall} shows the result on the 12 test objects in the two steps of Section~\ref{sec:comparable}.
+Fine-tuning alone (geometry only) lowers CD by 3.5\,\% and P2S by 6.9\,\% against the released PGD, while adding colour changes the result by at most 0.4\,\% in CD and 0.6\,\% in P2S, which is smaller than the spread over seeds.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & CD ($\times 10^4$) & vs PGD & P2S ($\times 10^6$) & vs PGD \\
+\midrule
+Noisy input & 7.134 & $+111.4\,\%$ & 307.62 & $+764.2\,\%$ \\
+PGD (released) & 3.375 &  & 35.59 &  \\
+\midrule
+geometry only & 3.258 $\pm$ 0.002 & $-3.5\,\%$ & 33.12 $\pm$ 0.34 & $-6.9\,\%$ \\
+grayscale & 3.250 $\pm$ 0.013 & $-3.7\,\%$ & 33.02 $\pm$ 0.40 & $-7.2\,\%$ \\
+RGB fusion & 3.244 $\pm$ 0.026 & $-3.9\,\%$ & 32.94 $\pm$ 1.16 & $-7.5\,\%$ \\
+gated & 3.251 $\pm$ 0.007 & $-3.7\,\%$ & 33.20 $\pm$ 0.20 & $-6.7\,\%$ \\
+\bottomrule
+\end{tabular}
+\caption{GSO test set of the initial dataset (12 objects), mean over all six noise combinations. $\pm$ gives the standard deviation over the three seeds.}
+\label{tab:t3overall}
+\end{table}
+
+\paragraph{Fine-tuning helps at low noise only.}
+The gain of the control over the released PGD comes almost entirely from 1\,\% noise, where CD drops by 12\,\% and P2S by 28\,\%.
+At 2\,\% the two are nearly equal, and at 2.5\,\% the fine-tuned model is slightly worse (CD $+0.7\,\%$, P2S $+0.4\,\%$).
+Possible reasons are that we keep a single checkpoint chosen over all noise levels, and that training scales each patch with the clean cloud's bounding sphere whereas testing has to use the noisy one, a mismatch that grows with the noise.
+
+\paragraph{Colour helps most at low noise and with clean colours.}
+Figure~\ref{fig:t3effect} shows the change of each colour variant relative to the control in every setting.
+The clearest gains appear at 1\,\% noise with clean colours (RGB fusion with CD $-1.1\,\%$ and P2S $-1.5\,\%$).
+With noisy colours the gain shrinks or turns into a loss, and at 2.5\,\% noise the colour effect is close to zero.
+We think that at low noise the remaining error lies mostly at edges and fine structure, where colour edges can tell PGD which neighbours belong together, while at high noise the error is dominated by how far every point is displaced, about which colour carries no information.
+The gated variant loses the most when the colours are noisy, so the gate does not switch unreliable colour off.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/colour_effect_task3_dataset.pdf}
+\caption{Change of CD and P2S of each colour variant relative to the geometry-only control on the initial test set, per setting (geometric noise; clean or noisy colours). Negative values mean that colour helps. Each bar is the mean relative change over 12 objects and 3 seeds.}
+\label{fig:t3effect}
+\end{figure}
+
+\paragraph{Is the colour effect real?}
+Only one of the six paired comparisons in Table~\ref{tab:t3paired} is significant, the CD of RGB fusion, which is lower on 10 of the 12 test objects ($p = 0.027$), and no colour variant is better than the control in P2S.
+With only 12 test objects, effects of a few tenths of a percent are hard to separate from chance, which is the main reason for the extended dataset in Section~\ref{sec:extended}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{CD} & \multicolumn{3}{c}{P2S} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+ & change & objects better & $p$ & change & objects better & $p$ \\
+\midrule
+grayscale & $-0.16\,\%$ & 8/12 & 0.151 & $+0.35\,\%$ & 7/12 & 0.850 \\
+RGB fusion & $-0.41\,\%$ & 10/12 & \textbf{0.027} & $+0.19\,\%$ & 5/12 & 0.970 \\
+gated & $-0.14\,\%$ & 8/12 & 0.233 & $+0.62\,\%$ & 4/12 & 0.204 \\
+\bottomrule
+\end{tabular}
+\caption{Colour variants against the geometry-only control on the initial test set (paired by object, setting and seed; Section~\ref{sec:eval}).}
+\label{tab:t3paired}
+\end{table}
+
+\paragraph{Fine-tuning on PU-Net.}
+On PU-Net, where all cues are zero, every fine-tuned model is worse than the released PGD, with CD 3.4 to 4.2\,\% and P2M 7.1 to 7.9\,\% higher on average over the three noise levels (for example CD 1.851 against 1.798 for the control at 1\,\% noise).
+Since the models never saw PU-Net, this is not overfitting to a test set but a domain shift, in which one block of PGD adapts to GSO's objects and loses a little of its fit to PU-Net's shapes.
+It affects the control and the colour variants equally, so it does not change the colour comparison.
+
 \section{Encoder results on the extended dataset}\label{sec:extended}
 
 \subsection{Reasoning}
@@ -1193,7 +1263,7 @@ We checked that the extension builds on exactly our initial selection, that no o
 
 Basically, now we want to answer two questions:
 \begin{dashes}
-\item Do the conclusions of the original 12-object experiment hold on 42 instead of 12 test objects? For this we evaluate the models trained on the 42 initial training objects on the new test set.
+\item Do the conclusions of Section~\ref{sec:initial} hold on 42 instead of 12 test objects? For this we evaluate the models trained on the 42 initial training objects on the new test set.
 \item Does more training data help? For this we retrain all variants on the 126 training objects.
 \end{dashes}
 
@@ -1210,7 +1280,7 @@ That is less than the difference between two executions of the identical $10^{-3
 We kept $10^{-4}$ so that the comparison of 42 and 126 training objects changes nothing but the data.
 
 \paragraph{Models trained on the initial dataset.}
-The models trained on 42 objects that we evaluate here come from a second execution of the identical training as in the original 12-object experiment (same configuration and seeds).
+The models trained on 42 objects that we evaluate here come from a second execution of the identical training as in Section~\ref{sec:initial} (same configuration and seeds).
 GPU training is not bit-exact, so their weights differ slightly from the first execution.
 The best validation losses differ by 0.004 on average and at most 0.010, about as much as two identical runs.
 
@@ -1291,7 +1361,7 @@ The best models (grayscale and gated) end 4.7\,\% below the released PGD in CD a
 \item The gate is not consistently better than plain fusion, since it is best for P2S after training on 126 objects and worst for CD after training on 42.
 \end{dashes}
 
-\noindent Per setting, as visible in Figure~\ref{fig:exteffect}, the pattern of the original 12-object evaluation returns.
+\noindent Per setting, as visible in Figure~\ref{fig:exteffect}, the pattern of Section~\ref{sec:initial} returns.
 The gains are largest at 1\,\% noise with clean colours (up to $-2.0\,\%$ CD and $-5.2\,\%$ P2S), smaller with noisy colours, and close to zero at 2.5\,\% noise.
 The detailed tables per setting are in \nolinkurl{results/task4/colour_weighted_pgd/extended_dataset/summary/} (\texttt{gso\_cd.csv}, \texttt{gso\_p2s.csv}).
 On PU-Net on the other hand nothing changes.
