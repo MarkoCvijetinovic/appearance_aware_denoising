@@ -1,0 +1,9 @@
+train_set,variant,runs,best_val_mean,best_val_std,minutes_per_run
+gso,geometry_only,3,6.2399,0.0029,13.0006
+gso,gated,3,6.2374,0.0046,13.2139
+gso,grayscale,3,6.2324,0.0045,13.0056
+gso,rgb_fusion,3,6.2398,0.0029,12.9839
+gso_scale,geometry_only,3,6.4756,0.0030,19.0594
+gso_scale,gated,3,6.4744,0.0036,13.8739
+gso_scale,grayscale,3,6.4741,0.0020,16.3456
+gso_scale,rgb_fusion,3,6.4748,0.0014,15.7867
