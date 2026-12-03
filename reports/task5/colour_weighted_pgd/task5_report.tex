@@ -102,10 +102,11 @@ Every test cloud is evaluated at 1, 2 and 2.5\,\% geometric noise.
 The original colours are the colours without colour noise, and every colour condition of Section~\ref{sec:eval} starts from them.
 The denoising procedure is the same as in Task~4, with two passes at every noise level.
 
-\paragraph{Relation to the numbers of Task~4.}
+\paragraph{Relation to Task~4 and to the residual approach.}
 Task~4 averaged every result over clean and noisy colours, whereas here the original colours are always the clean ones, so our numbers with original colours are slightly lower than those of Task~4.
 Averaging our results with clean colours and with Gaussian colour noise of 0.05 gives back the Task~4 numbers exactly, for example $(38.68 + 39.05)/2 = 38.87$ for the P2S of the grayscale variant on the extended dataset.
-For the noisy input and the released PGD, our numbers are also identical to those of the team's Task~5 evaluation of the residual approach, from which we take the definitions of the colour conditions and regions, so the two Task~5 reports can be compared directly.
+The colour conditions, the sharp region and the metrics come from the team's Task~5 evaluation of the residual approach, and on the Task~3 test set our numbers for the noisy input and the released PGD are identical to those of its first evaluation.
+The final residual report tests on 60 other objects, so only its relative changes can be compared with ours, not its absolute numbers.
 
 \section{Colour conditions, regions and metrics}\label{sec:eval}
 
