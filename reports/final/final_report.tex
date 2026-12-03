@@ -811,7 +811,7 @@ are stored in a JSON file. A fixed random seed is
 used for sampling, splitting, and corruption, enabling
 reproducible dataset generation.
 
-For the expanded evaluation, an additional 150 objects were selected. The
+For the extended evaluation, an additional 150 objects were selected. The
 combined training set retained the original 42 training objects and added 84
 new ones, 24 new validation and 42 new test objects replaced the initial
 validation and test splits. The resulting active dataset has 192 objects.
@@ -825,11 +825,11 @@ The original 18 validation and test objects are excluded from this active split:
 \textbf{Train} & \textbf{Val.} & \textbf{Test} \\
 \midrule
 Initial  & 60  & 42  & 6  & 12 \\
-Expanded & 192 & 126 & 24 & 42 \\
+Extended & 192 & 126 & 24 & 42 \\
 \bottomrule
 \end{tabular}
 \caption{Object-disjoint training, validation, and
-test splits before and after dataset expansion.}
+test splits before and after dataset extension.}
 \label{tab:composition2}
 \end{table}
 
@@ -1183,13 +1183,13 @@ To test the colour effect, we compare each colour variant with the geometry-only
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\section{Encoder results on the expanded dataset}\label{sec:extended}
+\section{Encoder results on the extended dataset}\label{sec:extended}
 
 \subsection{Reasoning}
 
-As twelve test objects are most probably too few for an effect of a few tenths of a percent, we use the expanded dataset of Section~\ref{sec:dataset}, with 126 training, 24 validation and 42 test objects.
+As twelve test objects are most probably too few for an effect of a few tenths of a percent, we use the extended dataset of Section~\ref{sec:dataset}, with 126 training, 24 validation and 42 test objects.
 Its validation and test objects are all new, so none of our models has seen them.
-We checked that the expansion builds on exactly our initial selection, that no object appears twice, and that every object has all seven files (\nolinkurl{src/data/combine_splits.py}).
+We checked that the extension builds on exactly our initial selection, that no object appears twice, and that every object has all seven files (\nolinkurl{src/data/combine_splits.py}).
 
 Basically, now we want to answer two questions:
 \begin{dashes}
@@ -1303,7 +1303,7 @@ The models trained on 126 objects are 3.3 to 4.3\,\% worse in CD and 6.1 to 7.1\
 
 
 \paragraph{Relationship between evaluation populations.}
-The encoder results use the 42-object expanded GSO test split of Section~\ref{sec:extended},
+The encoder results use the 42-object extended GSO test split of Section~\ref{sec:extended},
 whereas the latest post-PGD residual and colour-intervention analyses use
 60 held-out objects (46 meeting the controlled edge experiment criteria).
 These are distinct evaluation populations, and results must not be interpreted
@@ -1441,7 +1441,7 @@ All distances are measured in units of the clean cloud's radius, as in Section~\
 \subsection{Approach I: colour-weighted PGD encoder}\label{sec:rel-encoder}
 
 \paragraph{Models and data.}
-We evaluate the encoder models of Sections~\ref{sec:encoder-setup} and~\ref{sec:extended} unchanged, those trained on 42 objects on the 12 test objects of the initial dataset and those trained on 126 objects on the 42 test objects of the expanded dataset, each at 1, 2 and 2.5\,\% geometric noise.
+We evaluate the encoder models of Sections~\ref{sec:encoder-setup} and~\ref{sec:extended} unchanged, those trained on 42 objects on the 12 test objects of the initial dataset and those trained on 126 objects on the 42 test objects of the extended dataset, each at 1, 2 and 2.5\,\% geometric noise.
 The original colours are always the clean ones, whereas Section~\ref{sec:extended} averaged over clean and noisy colours, so the numbers here are slightly lower than there.
 The noisy input, the released PGD and the geometry-only control do not use colour and are evaluated only with the original colours.
 
@@ -1638,15 +1638,6 @@ Shuffled and strongly noisy colours, on the other hand, lower it slightly, by 0.
 The measure therefore reacts to how much the colour varies around a link, and real and random colour variation both lead to slightly smaller steps.
 We find no case where texture introduces a measurable false geometric edge, neither in the texture region nor across the texture links.
 
-\paragraph{Limitations.}
-\begin{dashes}
-\item All colour conditions are applied at test time only. We did not train models with constant or shuffled colours, so we cannot say how a model would behave if it had learned to rely on colour more.
-\item Thin structures are not measured separately. The sharp region and the sharp coverage cover creases and corners, but not thin parts such as handles or legs.
-\item Texture regions exist on only 7 of the 12 and 27 of the 42 test objects, and their thresholds are pooled over the test objects of each dataset.
-\item With three seeds per model we cannot decide whether training with colour improves the geometric weights or whether the control's seeds happen to be worse.
-\item The analysis uses means over objects. We did not inspect single objects to look for local failures that the means might hide.
-\end{dashes}
-
 \subsection{Approach II: residual correction after frozen PGD}\label{sec:rel-residual}
 
 \paragraph{Controlled RGB perturbations.}
@@ -1750,26 +1741,59 @@ Gaussian 0.15 & $+2.41\,\%$ & $+6.70\,\%$ & $+5.91\,\%$ & $+0.52\,\%$ & $+0.56\,
 
 \section{Discussion and conclusion}\label{sec:discussion}
 
-Geometry accounts for most of the improvement over released PGD. Within the
-encoder experiment, fine-tuning alone yields a substantial gain and colour
-cues give smaller additional improvements; lightness alone performs at least
-as well as the full-colour variants in the displayed aggregate results. In
-the later 60-object residual evaluation, mesh-supervised geometric correction
-reduces P2S by \pct{4.57}, and original RGB provides a further improvement
-of approximately \pct{0.6}. The controlled boundary experiment suggests that
-appearance is especially useful when its transitions align with real geometric
-features.
+\subsection{When does colour help geometric recovery?}
 
-There is no convincing evidence in these results that the tested learned gates
-reliably outperform straightforward colour fusion or suppress responses to
-false appearance boundaries. The gate mechanisms are relatively small and
-see only summary local information. Furthermore, the encoder and residual
-approaches have not been evaluated here on a common 60-object protocol,
-which prevents a controlled ranking between their architectures. Future work
-could apply identical colour interventions to both methods, test gates with
-neighbour-specific geometry--appearance alignment features, and repeat the
-comparison under a shared test population and training budget.
+The project asked when colour helps or harms geometric recovery, and whether a learned gate can reduce the influence of unreliable colour.
+Both of our approaches extend the released PGD, the colour-weighted encoder inside its first downsampling block (Section~\ref{sec:method}) and the residual model after its output (Section~\ref{sec:residual}), and both give the same overall picture.
 
+\paragraph{Most of the gain is geometric.}
+Training on coloured GSO data improves PGD even without any colour.
+The geometry-only encoder lowers CD by 4.0\,\% and P2S by 5.4\,\% against the released PGD on the 42 test objects of the extended dataset, and the geometry-only residual model lowers P2S by 4.57\,\% on its 60 test objects.
+Colour adds a smaller but real gain on top.
+Against the geometry-only control trained on the same data, the colour variants of the encoder lower P2S by a further 0.9 to 1.6\,\%, significantly for all three variants (Table~\ref{tab:extpaired}), and the residual models lower it by about 0.6\,\%.
+This gain costs PGD's original domain something, as the fine-tuned encoders are 3 to 4\,\% worse in CD on PU-Net than the released PGD.
+
+\paragraph{Colour helps most where it is clean and the geometry is not too noisy.}
+The colour gain of the encoder is largest at 1\,\% geometric noise with clean colours, up to $-5.2\,\%$ in P2S, smaller with noisy colours and close to zero at 2.5\,\% noise (Figure~\ref{fig:exteffect}).
+Brightness differences carry most of the useful information, because the grayscale variant is as good as full colour and after training on 42 objects even the best variant.
+At sharp features the fine-tuned models gain about half as much as on the whole cloud, and they barely fill the gaps that denoising leaves at creases (Section~\ref{t5sec:recovery}).
+In the controlled experiment of the residual approach, a colour boundary that coincides with a real crease lowers the local surface error by about 2.5\,\%, while the same boundary shifted away from the crease no longer gives a reliable gain (Section~\ref{sec:rel-residual}).
+
+\paragraph{Wrong colour harms more than missing colour, and the two approaches use colour differently.}
+The colour interventions of Section~\ref{sec:reliability} were applied to both approaches (Table~\ref{tab:rel-compare}).
+The encoder hardly uses the colour of the test object, since constant colours change its P2S by at most 0.3\,\% and never significantly.
+Its advantage over the control therefore lies in the geometric weights it learned together with colour, not in the colour it sees at test time.
+Wrong colours, however, hurt it clearly, shuffled colours by 1.5 to 3.0\,\% and strong colour noise by up to 6.7\,\% in P2S.
+The residual models rely more on the colour of the test object, as constant colours raise their error by about 1.6\,\%, but they are more robust to wrong colours, with at most 0.6\,\% under strong colour noise.
+
+\paragraph{Texture does not create false geometric edges.}
+Neither approach shows a measurable false edge at colour boundaries on flat surfaces.
+For the encoder, the steps across colour edges are not larger than those of the released PGD, and removing the colour makes them slightly larger rather than smaller (Section~\ref{t5sec:texture}).
+For the residual models, an artificial colour boundary on a flat patch changes the predicted height difference slightly, but does not raise the error against the mesh reliably.
+The higher error that the encoder shows on textured surfaces comes from fine-tuning, not from colour.
+
+\paragraph{The learned gate does not solve the reliability problem.}
+In neither approach is the gated variant consistently better than plain colour fusion, and it is not more robust to wrong colours.
+For the encoder we can see why, because the gate stays at almost the same value everywhere, at about 0.45 to 0.49 per model, at colour edges as on flat surfaces and with clean as with noisy colours.
+It therefore scales the colour cues by a constant of about one half instead of switching colour off where it is unreliable.
+The most robust encoder variant is grayscale, which simply never sees the chroma part of the noise.
+
+\subsection{Limitations}
+
+\begin{dashes}
+\item The two approaches were tested on different objects (42 against 60) and with slightly different averaging, so they can only be compared in their relative changes, not in a matched head-to-head ranking.
+\item With three seeds per model, small differences between the colour variants are of the same order as the differences between seeds, and we cannot decide whether training with colour improves the geometric weights of the encoder or whether the control's seeds happen to be worse.
+\item All colour interventions are applied at test time only. We did not train models with constant, shuffled or corrupted colours.
+\item Thin structures are not measured separately. The sharp region covers creases and corners, but not thin parts such as handles or legs, although these were the main failure cases of the baselines (Section~\ref{sec:common}).
+\item The dataset ranking is heuristic (Section~\ref{sec:dataset}), texture regions exist on only part of the test objects, and GSO textures also contain baked-in shading, so a brightness edge is not always a texture edge.
+\item The gates of both approaches see only summary information of a point's neighbourhood. In the encoder, colour enters only one block, and the brightness cue drops its sign.
+\end{dashes}
+
+\subsection{Future work}
+
+A matched comparison would evaluate both approaches on the same test objects with the same averaging.
+Gates could work per neighbour instead of per point and use features that describe whether a colour edge and a geometric edge are aligned.
+Training with corrupted or misaligned colours could make the models more robust to wrong colour, and a separate measure for thin structures would test the cases where the baselines failed most.
 
 \bibliographystyle{alpha}
 \begin{thebibliography}{99}
