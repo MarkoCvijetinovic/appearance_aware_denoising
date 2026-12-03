@@ -898,6 +898,18 @@ denoising performance.
 
 \section{Approach I: Colour-weighted PGD encoder}\label{sec:method}
 
+\noindent\textbf{Task description:}
+\begin{itemize}[label=--, leftmargin=2.5em, rightmargin=2.5em, labelindent=1em, labelwidth=1em, labelsep=0.5em, align=left, topsep=0pt, partopsep=0pt, itemsep=0pt, parsep=0pt]
+\item Propose and implement an appearance-aware denoising module.
+\item Extend one pretrained baseline with a small colour-conditioned residual module or neighbourhood-weighting mechanism.
+\item Compare geometry-only features, straightforward RGB fusion, and a learned gate controlling how strongly colour affects the correction.
+\item Keep the training data, module capacity, and training budget comparable.
+\end{itemize}
+\vspace{1.3em}
+
+We address this task with two approaches, the colour-weighted encoder in this and the next two sections and the residual correction in Section~\ref{sec:residual}.
+
+
 \subsection{Colour cues}\label{sec:cues}
 
 For every point $i$ and each of its 16 neighbours $j$ we compute two numbers, which we call \emph{colour cue}:
@@ -1300,7 +1312,7 @@ results supersede the original Chamfer-trained residual prototype described
 in early drafts.
 
 
-\section{Approach II: Residual correction after frozen PGD}
+\section{Approach II: Residual correction after frozen PGD}\label{sec:residual}
 
 \paragraph{Model and supervision.}
 The residual approach leaves released PGD frozen and trains a separate network
@@ -1341,6 +1353,15 @@ PGD on 60 GSO test objects for the residual approach. All models receive the
 same noisy point coordinates within each test case.}{fig:global}
 
 \section{Colour reliability experiments}\label{sec:reliability}
+
+\noindent\textbf{Task description:}
+\begin{itemize}[label=--, leftmargin=2.5em, rightmargin=2.5em, labelindent=1em, labelwidth=1em, labelsep=0.5em, align=left, topsep=0pt, partopsep=0pt, itemsep=0pt, parsep=0pt]
+\item Evaluate geometric recovery and robustness.
+\item Report Chamfer distance, point-to-surface distance, and results on thin structures or sharp features.
+\item Include ablations with constant, shuffled, and corrupted colours, and analyse failures where texture introduces false geometric edges.
+\end{itemize}
+\vspace{1.3em}
+
 
 Both approaches are tested with the same colour interventions, the same sharp region and the same metrics, which come from one shared evaluation (\nolinkurl{src/task5/evaluate_gso.py}).
 Only the colours change, while the noisy coordinates and the trained weights stay fixed, so a difference between two conditions can only come from how a model uses colour.
