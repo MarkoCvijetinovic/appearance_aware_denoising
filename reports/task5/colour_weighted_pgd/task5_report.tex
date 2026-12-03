@@ -1,0 +1,457 @@
+% Task 5 report (robustness of colour-weighted PGD)
+% build from this folder with: tectonic task5_report.tex
+% figure: python -m src.evaluation.plot_task5 (from the project root)
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm,top=1.4cm]{geometry}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[table]{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{needspace}
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\usepackage{graphicx}
+\usepackage[font=small,skip=6pt,position=bottom,justification=justified,singlelinecheck=false]{caption}
+\usepackage{hyperref}
+
+% cell colours of the ablation tables: a colour condition against the same model with its original colours
+\definecolor{lower}{HTML}{CDEBD3}
+\definecolor{higher}{HTML}{F6C4C0}
+\newcommand{\swatch}[1]{\fcolorbox{gray!60}{#1}{\rule{0pt}{0.55em}\rule{0.55em}{0pt}}}
+\newcommand{\lo}[1]{\cellcolor{lower}#1}
+\newcommand{\hi}[1]{\cellcolor{higher}#1}
+\newcommand{\legend}{%
+  \par\smallskip\footnotesize\raggedright
+  \hbox to \linewidth{\swatch{lower}~lower error than with the original colours\hspace{0pt plus 1fil}%
+  \swatch{higher}~higher error than with the original colours\hspace{0pt plus 2fil}}\par}
+
+% dash lists in the body
+\newlist{dashes}{itemize}{1}
+\setlist[dashes]{label=--, leftmargin=1.5em, topsep=2pt, itemsep=1pt, parsep=0pt}
+
+% title block: left-aligned title, then author on the left and date on the right in one line
+\makeatletter
+\renewcommand{\maketitle}{%
+  \noindent{\LARGE \@title\par}\vspace{0.6em}
+  \noindent{\large \@author\hfill\@date\par}\vspace{3em}}
+\makeatother
+
+\title{Task 5: Robustness of Colour-Weighted PGD}
+\author{L335 MiniProject}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% task description, copied verbatim
+\emergencystretch=2em
+\noindent\textbf{Task description:}
+\begin{itemize}[label=--, leftmargin=2.5em, rightmargin=2.5em, labelindent=1em, labelwidth=1em, labelsep=0.5em, align=left, topsep=0pt, partopsep=0pt, itemsep=0pt, parsep=0pt]
+\item Evaluate geometric recovery and robustness.
+\item Report Chamfer distance, point-to-surface distance, and results on thin structures or sharp features.
+\item Include ablations with constant, shuffled, and corrupted colours, and analyse failures where texture introduces false geometric edges.
+\end{itemize}
+\vspace{1.3em}
+
+\section{Introduction}
+
+\subsection{Motivation}
+
+In Task~4 we extended PGD with a colour-dependent neighbourhood weighting and trained four variants, a geometry-only control, a grayscale ablation, RGB fusion and a gated variant.
+All fine-tuned variants were better than the released PGD on GSO, and the colour variants were slightly better than the control, by 0.9 to 1.6\,\% in P2S after training on 126 objects.
+Task~4 could not say \emph{why} the colour variants are better.
+They might use the colour of the test object, or they might only have learned slightly different geometric weights during training.
+It also left open whether colour does harm where it does not match the geometry, which is the failure the project description warns about.
+
+To investiagte all this, we take the twelve trained models of each dataset from Task~4 and change only the colours they receive at test time.
+If a model really relies on colour, removing the colour information should make it worse, in fact even wrong colours should make it worse.
+In addition, we look at two kinds of regions separately.
+At sharp features, colour edges often coincide with geometric edges, so this is where colour could help most.
+On flat regions with strong texture, colour edges do \emph{not} coincide with geometric edges, so this is where colour could introduce false geometric edges.
+The possible extension of the task, misregistered colours and unseen geometric corruption, follows in a separate report.
+
+\subsection{Outline}
+
+\begin{dashes}
+\item Section~\ref{sec:models} Models and test data
+\item Section~\ref{sec:eval} Colour conditions, regions and metrics
+\item Section~\ref{sec:recovery} Geometric recovery and sharp features
+\item Section~\ref{sec:ablation} Ablations with constant, shuffled and corrupted colours
+\item Section~\ref{sec:texture} False edges at texture boundaries
+\item Section~\ref{sec:summary} Summary and limitations
+\item Section~\ref{sec:code} Code and result files
+\end{dashes}
+
+\section{Models and test data}\label{sec:models}
+
+\paragraph{Models.}
+We evaluate the models of Task~4 unchanged.
+On the Task~3 dataset these are the models trained on the 42 Task~3 training objects, and on the extended dataset the models retrained on all 126 training objects.
+Each dataset has four variants with three seeds each, so twelve trained models per dataset.
+As references we also evaluate the noisy input and the released PGD.
+The noisy input, the released PGD and the geometry-only control do not use colour, so we evaluate them only once with the original colours.
+
+\paragraph{Test data.}
+The Task~3 dataset has 12 test objects and the extended dataset 42 new test objects (Task~4, Section~6).
+Every test cloud is evaluated at 1, 2 and 2.5\,\% geometric noise.
+The original colours are the colours without colour noise, and every colour condition of Section~\ref{sec:eval} starts from them.
+The denoising procedure is the same as in Task~4, with two passes at every noise level.
+
+\paragraph{Relation to the numbers of Task~4.}
+Task~4 averaged every result over clean and noisy colours, whereas here the original colours are always the clean ones, so our numbers with original colours are slightly lower than those of Task~4.
+Averaging our results with clean colours and with Gaussian colour noise of 0.05 gives back the Task~4 numbers exactly, for example $(38.68 + 39.05)/2 = 38.87$ for the P2S of the grayscale variant on the extended dataset.
+For the noisy input and the released PGD, our numbers are also identical to those of the team's Task~5 evaluation of the residual approach, from which we take the definitions of the colour conditions and regions, so the two Task~5 reports can be compared directly.
+
+\section{Colour conditions, regions and metrics}\label{sec:eval}
+
+\subsection{Colour conditions}
+
+Each colour model is evaluated with five versions of the colours (Table~\ref{tab:conditions}).
+The geometric noise is the same in all five, so a difference between two conditions can only come from the colours.
+
+\begin{table}[H]
+\centering\small\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Condition & What we change & What it tests \\
+\midrule
+original & nothing & reference for every other condition \\
+constant & every point gets the mean colour of its cloud & Without colour differences all cues are zero, so the model computes only its geometric part. How much does the model need colour at test time? \\
+shuffled & colours are permuted randomly among the points & The colours keep their distribution but lose any relation to the geometry. Does the model suffer from colour edges in random places? \\
+Gaussian 0.05 & Gaussian noise with a standard deviation of 0.05 on every RGB channel & the colour noise of Task~3 and Task~4 \\
+Gaussian 0.15 & Gaussian noise with a standard deviation of 0.15, clipped to $[0,1]$ & three times the colour noise of the training data \\
+\bottomrule
+\end{tabularx}
+\caption{The five colour conditions. Shuffling and the Gaussian noise of 0.15 use a fixed seed per object, so all models see the same colours.}
+\label{tab:conditions}
+\end{table}
+
+\noindent Constant colours are the cleanest ablation, because our cues are colour differences between neighbours (Task~4, Section~3.1).
+With one colour for the whole cloud every difference is exactly zero, and the module behaves as if it had never seen colour.
+Shuffled and noisy colours go further, because they do not remove colour but replace it by wrong colour.
+
+\subsection{Regions}
+
+Besides the whole cloud, we evaluate three regions, defined on the clean cloud and the object's mesh in units of the clean cloud's radius (Table~\ref{tab:regions}).
+
+\begin{dashes}
+\item \textbf{Sharp features.} These are the clean points within 0.03 of a mesh edge whose two adjacent faces have normals that differ by 30 to 150 degrees. Such edges are the creases and corners of an object, where denoisers tend to round off the shape.
+\item \textbf{Texture region.} These are the points on flat surfaces with strong texture. A point belongs to it if its 24 nearest neighbours vary little in geometry and a lot in colour. Geometry varies little if the smallest eigenvalue of their covariance, divided by the sum of all three, lies below the median over all test points of the dataset. Colour varies a lot if the mean RGB distance to the neighbours lies above the 90th percentile.
+\item \textbf{Texture links.} These are pairs of neighbouring points that lie across a colour edge on a flat surface. Both points are outside the sharp region, at least one lies in the texture region, their colours differ by more than the 90th percentile, their normals differ by less than 15 degrees, they lie at most 0.06 apart, and their clean height difference along the common normal is below 0.003. If a model mistook such a colour edge for a geometric edge, it would push the two points apart along the normal.
+\end{dashes}
+
+\begin{table}[H]
+\centering\small\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{@{}X>{\centering\arraybackslash}p{3.6cm}>{\centering\arraybackslash}p{3.6cm}@{}}
+\toprule
+ & Task~3 dataset & extended dataset \\
+\midrule
+test objects & 12 & 42 \\
+with a sharp region & 12 & 42 \\
+with a texture region & 7 & 27 \\
+with texture links & 10 & 32 \\
+median of the surface variation & 0.0396 & 0.0270 \\
+90th percentile of the colour variation & 0.481 & 0.407 \\
+\bottomrule
+\end{tabularx}
+\caption{Objects that contain each region with at least 30 points or links, and the two thresholds of the texture region, pooled over the test objects of each dataset. Objects without a region do not enter the mean of that region.}
+\label{tab:regions}
+\end{table}
+
+\noindent All test objects contain sharp features, while texture regions appear mainly on the objects of the texture-only group (all 7 of them on the extended dataset) and on some random and agreement objects.
+The thresholds of the texture region are pooled over the test objects of each dataset, so they differ slightly between the two datasets.
+
+\subsection{Metrics}
+
+All distances are measured in units of the clean cloud's radius, as in Task~4.
+
+\begin{dashes}
+\item \textbf{CD} ($\times 10^4$) and \textbf{P2S} ($\times 10^6$) are the Chamfer distance and the point-to-surface distance of Task~4, both with squared distances.
+\item \textbf{Sharp P2S} ($\times 10^6$) is the P2S of the output points whose clean counterparts belong to the sharp region. It shows how close the points near creases end up to the true surface.
+\item \textbf{Sharp coverage} ($\times 10^6$) takes every clean point of the sharp region and measures the squared distance to the nearest output point. It shows whether the output still covers the creases or leaves gaps there. Because the output and the clean cloud are two different samples of the surface, it does not reach zero even for a perfect denoiser.
+\item \textbf{Texture P2S} ($\times 10^6$) is the P2S of the points in the texture region.
+\item \textbf{Normal jump} ($\times 10^3$) is the root mean square, over all texture links, of the difference between the height step of the two output points along the common normal and the clean height step. It is our measure for false geometric edges, because it grows when a model creates a step where only the colour changes.
+\end{dashes}
+
+\subsection{Averaging and statistics}
+
+A model's result is the mean over the test objects and the three noise levels.
+For the trained variants we average each seed first and report the mean and the standard deviation over the three seeds.
+To test a colour condition, we compare each colour model with itself under the original colours in pairs, where each pair shares the seed, the object and the noise level.
+The change is the relative difference averaged over all pairs.
+The $p$ value comes from the Wilcoxon signed-rank test on the per-object differences, averaged over seeds and noise levels, as in Task~4.
+With 12 objects the smallest possible $p$ is 0.0005, and $p < 0.05$ (bold) counts as significant.
+
+\section{Geometric recovery and sharp features}\label{sec:recovery}
+
+Table~\ref{tab:recovery} shows all models with their original colours.
+
+\begin{table}[H]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}l*{6}{>{\centering\arraybackslash}X}@{}}
+\toprule
+ & CD ($\times 10^4$) & P2S ($\times 10^6$) & vs PGD & sharp P2S & vs PGD & sharp coverage \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Task~3 dataset, 12 test objects}} \\
+Noisy input & 7.134 & 307.62 & $+764.2\,\%$ & 303.37 & $+554.4\,\%$ & 259.7 \\
+PGD (released) & 3.375 & 35.59 &  & 46.36 &  & 156.5 \\
+geometry only & 3.258 $\pm$ 0.002 & 33.12 $\pm$ 0.34 & $-6.9\,\%$ & 44.45 $\pm$ 0.37 & $-4.1\,\%$ & 156.1 $\pm$ 1.2 \\
+grayscale & 3.249 $\pm$ 0.013 & 32.98 $\pm$ 0.39 & $-7.3\,\%$ & 44.15 $\pm$ 0.54 & $-4.8\,\%$ & 155.4 $\pm$ 1.1 \\
+RGB fusion & 3.239 $\pm$ 0.025 & 32.73 $\pm$ 1.07 & $-8.1\,\%$ & 43.68 $\pm$ 0.89 & $-5.8\,\%$ & 154.6 $\pm$ 2.0 \\
+gated & 3.244 $\pm$ 0.008 & 32.87 $\pm$ 0.19 & $-7.7\,\%$ & 43.86 $\pm$ 0.06 & $-5.4\,\%$ & 154.4 $\pm$ 0.9 \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{extended dataset, 42 test objects}} \\
+Noisy input & 7.574 & 317.53 & $+641.9\,\%$ & 305.68 & $+480.7\,\%$ & 277.9 \\
+PGD (released) & 3.846 & 42.80 &  & 52.64 &  & 175.5 \\
+geometry only & 3.691 $\pm$ 0.021 & 40.51 $\pm$ 1.10 & $-5.4\,\%$ & 51.22 $\pm$ 0.64 & $-2.7\,\%$ & 174.0 $\pm$ 1.7 \\
+grayscale & 3.662 $\pm$ 0.004 & 38.68 $\pm$ 0.30 & $-9.6\,\%$ & 50.07 $\pm$ 0.26 & $-4.9\,\%$ & 173.3 $\pm$ 0.5 \\
+RGB fusion & 3.665 $\pm$ 0.024 & 38.95 $\pm$ 1.05 & $-9.0\,\%$ & 50.25 $\pm$ 0.42 & $-4.5\,\%$ & 173.2 $\pm$ 1.4 \\
+gated & 3.658 $\pm$ 0.011 & 38.75 $\pm$ 0.45 & $-9.5\,\%$ & 50.31 $\pm$ 0.11 & $-4.4\,\%$ & 172.5 $\pm$ 1.0 \\
+\bottomrule
+\end{tabularx}
+\caption{Geometric recovery with the original colours, mean over the test objects and the three noise levels. $\pm$ gives the standard deviation over the three seeds. Sharp P2S and sharp coverage are $\times 10^6$.}
+\label{tab:recovery}
+\end{table}
+
+\paragraph{Sharp features are harder and gain less.}
+At sharp features the error is higher than on the whole cloud for every model, for the released PGD 52.64 against 42.80 on the extended dataset.
+Fine-tuning also helps less there.
+On the extended dataset the control lowers the overall P2S by 5.4\,\% but the sharp P2S only by 2.7\,\%, and the colour variants lower them by 9.0 to 9.6\,\% and by 4.4 to 4.9\,\%.
+On the Task~3 dataset the pattern is the same (6.9 against 4.1\,\% for the control).
+The colour variants are better than the control at sharp features as well, 50.07 to 50.31 against 51.22 on the extended dataset, so colour does not cost anything at creases.
+
+\paragraph{Coverage barely changes.}
+The sharp coverage falls from 277.9 for the noisy input to 175.5 for the released PGD, but fine-tuning lowers it by at most 1.7\,\% further (172.5 for the gated variant).
+The fine-tuned models therefore move the points near creases closer to the surface, but they fill the gaps that denoising leaves at creases only slightly better than the released PGD.
+
+\paragraph{Means and paired changes.}
+The differences between the means in Table~\ref{tab:recovery} are larger than the paired changes of Task~4.
+On the extended dataset the colour variants are about 4\,\% below the control in mean P2S, while the paired change in Task~4 was 0.9 to 1.6\,\%.
+The paired change gives every object and noise level the same weight, whereas the mean is dominated by the objects and noise levels with large errors.
+
+\section{Ablations with constant, shuffled and corrupted colours}\label{sec:ablation}
+
+Table~\ref{tab:ablation_ext} compares every colour model with itself under the original colours on the extended dataset, and Figure~\ref{fig:ablation} shows the changes of P2S and sharp P2S on both datasets.
+The same table for only the Task~3 dataset is in Appendix~\ref{app:task3}.
+
+\begin{table}[tb]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\linewidth}{@{}ll*{6}{>{\centering\arraybackslash}X}@{}}
+\toprule
+ & & \multicolumn{2}{c}{P2S} & \multicolumn{2}{c}{sharp P2S} & \multicolumn{2}{c}{CD} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Model & Colours & change & $p$ & change & $p$ & change & $p$ \\
+\midrule
+\multirow{4}{*}{grayscale} & constant & \hi{$+0.26\,\%$} & 0.053 & \hi{$+0.00\,\%$} & 0.089 & \lo{$-0.03\,\%$} & 0.480 \\
+ & shuffled & \hi{$+2.46\,\%$} & \textbf{$<$\,0.001} & \hi{$+1.40\,\%$} & \textbf{0.007} & \hi{$+1.02\,\%$} & \textbf{$<$\,0.001} \\
+ & Gaussian 0.05 & \hi{$+0.57\,\%$} & 0.074 & \hi{$+0.26\,\%$} & 0.442 & \hi{$+0.20\,\%$} & \textbf{$<$\,0.001} \\
+ & Gaussian 0.15 & \hi{$+2.41\,\%$} & \textbf{0.039} & \hi{$+1.36\,\%$} & 0.179 & \hi{$+0.79\,\%$} & \textbf{$<$\,0.001} \\
+\midrule
+\multirow{4}{*}{RGB fusion} & constant & \hi{$+0.15\,\%$} & 0.110 & \lo{$-0.25\,\%$} & 0.228 & \lo{$-0.03\,\%$} & 0.577 \\
+ & shuffled & \hi{$+2.95\,\%$} & \textbf{$<$\,0.001} & \hi{$+2.07\,\%$} & \textbf{$<$\,0.001} & \hi{$+1.04\,\%$} & \textbf{$<$\,0.001} \\
+ & Gaussian 0.05 & \hi{$+1.32\,\%$} & 0.269 & \hi{$+0.87\,\%$} & 0.200 & \hi{$+0.39\,\%$} & \textbf{$<$\,0.001} \\
+ & Gaussian 0.15 & \hi{$+6.70\,\%$} & \textbf{0.007} & \hi{$+4.39\,\%$} & \textbf{0.006} & \hi{$+1.80\,\%$} & \textbf{$<$\,0.001} \\
+\midrule
+\multirow{4}{*}{gated} & constant & \hi{$+0.27\,\%$} & 0.071 & \lo{$-0.28\,\%$} & 0.209 & \hi{$+0.03\,\%$} & 0.238 \\
+ & shuffled & \hi{$+1.50\,\%$} & \textbf{0.014} & \hi{$+0.96\,\%$} & 0.321 & \hi{$+0.66\,\%$} & \textbf{$<$\,0.001} \\
+ & Gaussian 0.05 & \hi{$+1.20\,\%$} & 0.629 & \hi{$+0.67\,\%$} & 0.970 & \hi{$+0.35\,\%$} & \textbf{0.015} \\
+ & Gaussian 0.15 & \hi{$+5.91\,\%$} & 0.253 & \hi{$+3.88\,\%$} & 0.228 & \hi{$+1.57\,\%$} & \textbf{$<$\,0.001} \\
+\bottomrule
+\end{tabularx}
+\legend
+\caption{Extended dataset (42 test objects, models trained on 126 objects). Change of each colour model against itself with the original colours, paired by seed, object and noise level.}
+\label{tab:ablation_ext}
+\end{table}
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\linewidth]{figures/colour_ablation.pdf}
+\caption{Change of P2S and sharp P2S of each colour model when its original colours are replaced, on the Task~3 dataset (12 test objects, top) and the extended dataset (42 test objects, bottom). Each bar is the mean relative change over all pairs of seed, object and noise level, and an asterisk marks $p < 0.05$ (\texttt{src/evaluation/plot\_task5.py}).}
+\label{fig:ablation}
+\end{figure}
+
+\paragraph{Removing colour costs almost nothing.}
+With constant colours the colour models change by at most 0.3\,\% in P2S and 0.7\,\% in sharp P2S, and none of these changes is significant on either dataset.
+So at test time the models hardly use the colour of the object.
+This also explains the gain over the control in Task~4.
+With constant colours the colour models still reach a mean P2S of 38.90 to 39.17 on the extended dataset, almost as good as with their original colours (38.68 to 38.95) and clearly better than the control (40.51).
+The gain therefore lies in the geometric weights that were trained together with colour, not in the colour of the test object.
+Whether training with colour actually leads to better geometric weights, or whether the three seeds of the control happen to be worse, we cannot decide with three seeds, since the control's own seeds spread by $\pm 1.10$.
+
+\paragraph{Wrong colours hurt more than missing colours.}
+Shuffled colours raise the P2S of all three models on the extended dataset, by 1.5 to 3.0\,\% and significantly for each of them, and the sharp P2S by 1.0 to 2.1\,\%.
+Strong colour noise has the largest effect, with $+6.7\,\%$ for RGB fusion ($p = 0.007$), $+5.9\,\%$ for the gated variant and $+2.4\,\%$ for grayscale.
+The colour noise of the training data (Gaussian 0.05) raises P2S by 0.6 to 1.3\,\%, but not significantly, while CD rises slightly but consistently.
+On the 12 objects of the Task~3 dataset the directions are the same, but only shuffled colours reach significance in P2S (grayscale) and sharp P2S (RGB fusion) (Table~\ref{tab:ablation_t3}).
+In short, the models gain almost nothing from correct colours but lose clearly with wrong ones.
+
+\paragraph{The gate does not protect against wrong colours.}
+The gated variant loses about as much as RGB fusion under strong colour noise (5.9 against 6.7\,\% on the extended dataset, 7.5 against 6.0\,\% on the Task~3 dataset).
+This fits the gate values we recorded for the gated models of the Task~3 dataset, where the gate stays close to one value per model (about 0.45 to 0.49) and barely reacts to colour noise.
+For the gated variant the mean change under strong noise is large but not significant ($p = 0.25$), so the damage is concentrated on some objects rather than spread evenly.
+A plausible explanation is that Gaussian noise creates colour differences on every object, also on objects with a single colour, while shuffling only rearranges the colours an object already has.
+
+\paragraph{Grayscale is the most robust.}
+Grayscale loses the least under strong colour noise (2.4\,\% against about 6\,\%).
+It only sees the brightness part of the noise, while the other two models also see the noise in the chroma.
+
+\paragraph{Sharp features suffer no more than the rest.}
+On the extended dataset the change of the sharp P2S is smaller than that of the overall P2S under every condition, and on the Task~3 dataset the two are similar.
+Wrong colours therefore do not damage the creases in particular, even though this is where colour edges and geometric edges coincide most often.
+
+\section{False edges at texture boundaries}\label{sec:texture}
+
+Colour could mislead a model where the colour changes but the geometry does not, as on flat surfaces with a printed texture.
+A model that mistook such a colour edge for a geometric edge would push the points on its two sides apart and create a step that the true surface does not have.
+We look for this with the two texture measures of Section~\ref{sec:eval}.
+The texture P2S shows how close the points of the texture region end up to the true surface, and the normal jump shows how large the steps across colour edges are compared with the clean surface.
+
+\begin{table}[H]
+\centering\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}l*{4}{>{\centering\arraybackslash}X}@{}}
+\toprule
+ & \multicolumn{2}{c}{Task~3 dataset} & \multicolumn{2}{c}{extended dataset} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+ & texture P2S ($\times 10^6$) & normal jump ($\times 10^3$) & texture P2S ($\times 10^6$) & normal jump ($\times 10^3$) \\
+\midrule
+objects & 7 & 10 & 27 & 32 \\
+\midrule
+Noisy input & 342.80 & 25.58 & 357.01 & 25.80 \\
+PGD (released) & 24.85 & 8.07 & 22.43 & 8.38 \\
+geometry only & 27.22 $\pm$ 0.67 & 7.76 $\pm$ 0.12 & 23.20 $\pm$ 0.40 & 8.36 $\pm$ 0.07 \\
+grayscale & 27.81 $\pm$ 1.63 & 7.58 $\pm$ 0.14 & 23.51 $\pm$ 0.35 & 8.35 $\pm$ 0.04 \\
+RGB fusion & 28.45 $\pm$ 0.99 & 7.70 $\pm$ 0.12 & 23.32 $\pm$ 0.50 & 8.25 $\pm$ 0.08 \\
+gated & 28.11 $\pm$ 0.36 & 7.84 $\pm$ 0.26 & 23.29 $\pm$ 0.53 & 8.27 $\pm$ 0.07 \\
+\bottomrule
+\end{tabularx}
+\caption{Texture region and texture links with the original colours. $\pm$ gives the standard deviation over the three seeds.}
+\label{tab:texture}
+\end{table}
+
+\paragraph{Fine-tuning, not colour, raises the error on textured surfaces.}
+Table~\ref{tab:texture} shows that the released PGD is already very accurate on flat textured surfaces, with a texture P2S of 22.43 against 42.80 on the whole cloud of the extended dataset.
+Fine-tuning raises this error, for the control to 23.20 ($+3.4\,\%$) on the extended dataset and to 27.22 ($+9.5\,\%$) on the 7 textured objects of the Task~3 dataset, although it lowers the error of the whole cloud.
+We did not investigate the reason for this further.
+The colour models add only a little on top of the control (23.29 to 23.51 against 23.20), and Table~\ref{tab:texture_ablation} shows that removing their colour does not lower the error significantly (between $-0.2$ and $+0.6\,\%$).
+On the Task~3 dataset the colour models are 2 to 5\,\% above the control and constant colours lower their texture P2S by 1.6 to 3.7\,\%, but with 7 objects none of these changes is significant.
+
+\begin{table}[tb]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\linewidth}{@{}ll*{4}{>{\centering\arraybackslash}X}@{}}
+\toprule
+ & & \multicolumn{2}{c}{texture P2S} & \multicolumn{2}{c}{normal jump} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Model & Colours & change & $p$ & change & $p$ \\
+\midrule
+\multirow{4}{*}{grayscale} & constant & \lo{$-0.15\,\%$} & 0.859 & \hi{$+1.39\,\%$} & 0.091 \\
+ & shuffled & \lo{$-0.45\,\%$} & 0.324 & \lo{$-0.85\,\%$} & \textbf{0.023} \\
+ & Gaussian 0.05 & \lo{$-0.29\,\%$} & 0.485 & \lo{$-0.17\,\%$} & 0.443 \\
+ & Gaussian 0.15 & \lo{$-0.67\,\%$} & 0.258 & \lo{$-0.67\,\%$} & \textbf{0.034} \\
+\midrule
+\multirow{4}{*}{RGB fusion} & constant & \lo{$-0.21\,\%$} & 0.662 & \hi{$+1.65\,\%$} & \textbf{0.039} \\
+ & shuffled & \lo{$-0.21\,\%$} & 0.515 & \lo{$-0.93\,\%$} & \textbf{0.016} \\
+ & Gaussian 0.05 & \lo{$-0.39\,\%$} & 0.066 & \lo{$-0.23\,\%$} & 0.286 \\
+ & Gaussian 0.15 & \lo{$-0.24\,\%$} & 0.413 & \lo{$-1.06\,\%$} & \textbf{0.006} \\
+\midrule
+\multirow{4}{*}{gated} & constant & \hi{$+0.56\,\%$} & 0.269 & \hi{$+2.09\,\%$} & \textbf{0.001} \\
+ & shuffled & \lo{$-1.47\,\%$} & \textbf{0.001} & \lo{$-0.56\,\%$} & \textbf{0.016} \\
+ & Gaussian 0.05 & \lo{$-0.43\,\%$} & \textbf{0.036} & \lo{$-0.42\,\%$} & \textbf{0.006} \\
+ & Gaussian 0.15 & \lo{$-1.46\,\%$} & \textbf{0.007} & \lo{$-0.90\,\%$} & \textbf{0.006} \\
+\bottomrule
+\end{tabularx}
+\legend
+\caption{Extended dataset. Change of the texture P2S (27 objects) and the normal jump (32 objects) of each colour model against itself with the original colours.}
+\label{tab:texture_ablation}
+\end{table}
+
+\paragraph{Texture does not create false geometric steps.}
+The normal jump in Table~\ref{tab:texture} is 25.8 for the noisy input and about 8.3 for every denoiser on the extended dataset.
+The colour models are not worse than the released PGD or the control, with 8.25 to 8.35 against 8.38 and 8.36.
+On the Task~3 dataset they lie between 7.58 and 7.84, around the control (7.76) and below the released PGD (8.07).
+If texture created false geometric edges, the jump should fall when we remove the colour.
+Table~\ref{tab:texture_ablation} shows the opposite, as constant colours \emph{raise} it by 1.4 to 2.1\,\% (significant for RGB fusion and the gated variant).
+Shuffled and strongly noisy colours, on the other hand, lower it slightly, by 0.6 to 1.1\,\% and significantly in all six cases.
+The measure therefore reacts to how much the colour varies around a link, and real and random colour variation both lead to slightly smaller steps.
+We find no case where texture introduces a measurable false geometric edge, neither in the texture region nor across the texture links.
+
+\section{Summary and limitations}\label{sec:summary}
+
+\paragraph{Answer to the task description.}
+\begin{dashes}
+\item \textbf{Geometric recovery.} All fine-tuned variants are better than the released PGD in CD and P2S, by up to 9.6\,\% in P2S on the extended dataset with original colours. At sharp features the gain is about half as large, and the coverage of creases barely improves.
+\item \textbf{Ablations.} Removing colour costs at most 0.3\,\% in P2S and is never significant, so the models hardly use the colour of the test object. Their advantage over the control remains with constant colours and lies in the trained geometric weights. Wrong colours hurt clearly, on the extended dataset shuffled colours by 1.5 to 3.0\,\% and strong colour noise by up to 6.7\,\% in P2S.
+\item \textbf{The gate.} The gated variant is not more robust than RGB fusion, and grayscale is the most robust variant.
+\item \textbf{False edges.} Texture does not introduce measurable false geometric edges. The colour models do not create larger steps across colour edges than the released PGD, and removing colour makes these steps slightly larger rather than smaller. The higher error on textured surfaces comes from fine-tuning, not from colour.
+\end{dashes}
+
+\needspace{4\baselineskip}
+\paragraph{Limitations.}
+\begin{dashes}
+\item All colour conditions are applied at test time only. We did not train models with constant or shuffled colours, so we cannot say how a model would behave if it had learned to rely on colour more.
+\item Thin structures are not measured separately. The sharp region and the sharp coverage cover creases and corners, but not thin parts such as handles or legs.
+\item Texture regions exist on only 7 of the 12 and 27 of the 42 test objects, and their thresholds are pooled over the test objects of each dataset.
+\item With three seeds per model we cannot decide whether training with colour improves the geometric weights or whether the control's seeds happen to be worse.
+\item The analysis uses means over objects. We did not inspect single objects to look for local failures that the means might hide.
+\end{dashes}
+
+\section{Code and result files}\label{sec:code}
+
+\begin{table}[H]
+\centering\footnotesize\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+File & Content \\
+\midrule
+\texttt{notebooks/L335\_MVP\_Task5.ipynb} & runs the whole evaluation on Colab, with one loop over both datasets \\
+\texttt{src/evaluation/evaluate\_task5.py} & colour conditions, regions and metrics for one model (it also computes the misregistered colours of the extension report) \\
+\texttt{src/task5/evaluate\_gso.py} & shared definitions of the colour conditions, regions and metrics of the team's Task~5 evaluation \\
+\texttt{src/evaluation/summarise\_task5.py} & means over seeds and the paired tests against the original colours \\
+\texttt{src/evaluation/plot\_task5.py} & Figure~\ref{fig:ablation} \\
+\texttt{tests/test\_task5.py} & tests of the colour conditions, the thresholds and the paired summary \\
+\texttt{<dataset>/summary/ablation\_means.csv} & means and standard deviations of all metrics per model and colour condition \\
+\texttt{<dataset>/summary/ablation\_vs\_original.csv} & paired changes and $p$ values against the original colours \\
+\texttt{<dataset>/thresholds.json} & thresholds of the texture region \\
+\bottomrule
+\end{tabularx}
+\caption{Where to find the code and the results. \texttt{<dataset>} stands for the folder \texttt{task3\_dataset} or \texttt{extended\_dataset} in \texttt{results/task5/colour\_weighted\_pgd}. The per-object evaluations are kept in Drive.}
+\label{tab:code}
+\end{table}
+
+\appendix
+\section{Ablations on the Task~3 dataset}\label{app:task3}
+
+\begin{table}[H]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\linewidth}{@{}ll*{6}{>{\centering\arraybackslash}X}@{}}
+\toprule
+ & & \multicolumn{2}{c}{P2S} & \multicolumn{2}{c}{sharp P2S} & \multicolumn{2}{c}{CD} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Model & Colours & change & $p$ & change & $p$ & change & $p$ \\
+\midrule
+\multirow{4}{*}{grayscale} & constant & \lo{$-0.28\,\%$} & 0.733 & \hi{$+0.34\,\%$} & 0.266 & \hi{$+0.08\,\%$} & 0.569 \\
+ & shuffled & \hi{$+1.69\,\%$} & \textbf{0.043} & \hi{$+1.70\,\%$} & 0.077 & \hi{$+0.81\,\%$} & \textbf{$<$\,0.001} \\
+ & Gaussian 0.05 & \hi{$+0.21\,\%$} & 0.064 & \hi{$+0.14\,\%$} & 0.380 & \hi{$+0.09\,\%$} & \textbf{$<$\,0.001} \\
+ & Gaussian 0.15 & \hi{$+0.77\,\%$} & 0.092 & \hi{$+0.69\,\%$} & 0.176 & \hi{$+0.30\,\%$} & \textbf{$<$\,0.001} \\
+\midrule
+\multirow{4}{*}{RGB fusion} & constant & \hi{$+0.33\,\%$} & 0.339 & \hi{$+0.70\,\%$} & 0.176 & \hi{$+0.26\,\%$} & 0.092 \\
+ & shuffled & \hi{$+1.37\,\%$} & 0.052 & \hi{$+1.98\,\%$} & \textbf{0.016} & \hi{$+0.63\,\%$} & \textbf{0.005} \\
+ & Gaussian 0.05 & \hi{$+1.47\,\%$} & 0.233 & \hi{$+1.81\,\%$} & 0.233 & \hi{$+0.29\,\%$} & 0.077 \\
+ & Gaussian 0.15 & \hi{$+5.99\,\%$} & 0.092 & \hi{$+5.92\,\%$} & 0.129 & \hi{$+1.26\,\%$} & \textbf{0.016} \\
+\midrule
+\multirow{4}{*}{gated} & constant & \lo{$-0.19\,\%$} & 0.970 & \hi{$+0.57\,\%$} & 0.677 & \hi{$+0.17\,\%$} & 0.233 \\
+ & shuffled & \hi{$+0.90\,\%$} & 0.301 & \hi{$+1.46\,\%$} & 0.204 & \hi{$+0.50\,\%$} & \textbf{0.016} \\
+ & Gaussian 0.05 & \hi{$+2.16\,\%$} & 0.204 & \hi{$+1.96\,\%$} & 0.204 & \hi{$+0.45\,\%$} & \textbf{0.027} \\
+ & Gaussian 0.15 & \hi{$+7.45\,\%$} & 0.077 & \hi{$+6.33\,\%$} & 0.129 & \hi{$+1.61\,\%$} & \textbf{0.009} \\
+\bottomrule
+\end{tabularx}
+\legend
+\caption{Task~3 dataset (12 test objects, models trained on 42 objects). Change of each colour model against itself with the original colours, paired by seed, object and noise level, as in Table~\ref{tab:ablation_ext}.}
+\label{tab:ablation_t3}
+\end{table}
+
+\end{document}
