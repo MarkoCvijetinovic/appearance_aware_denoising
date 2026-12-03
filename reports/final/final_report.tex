@@ -1132,7 +1132,7 @@ Table~\ref{tab:comparable} lists these numbers and, for orientation, also those 
 \toprule
  & PGD (original) & Our four variants, each \\
 \midrule
-Training data & PU-Net training set with 40 shapes at 10K, 30K and 50K points, noise from 0.5 to 2\,\%, no colour & Task~3 training set with 42 GSO objects at 10K points, noise 1, 2 and 2.5\,\% $\times$ colour noise 0 and 0.05, and the same patches in the same order for every variant (per seed) \\
+Training data & PU-Net training set with 40 shapes at 10K, 30K and 50K points, noise from 0.5 to 2\,\%, no colour & initial training set with 42 GSO objects at 10K points, noise 1, 2 and 2.5\,\% $\times$ colour noise 0 and 0.05, and the same patches in the same order for every variant (per seed) \\
 Capacity & all 887,018 parameters trained (codebooks by moving average) & 887,195 parameters, of which the same 15,801 are trained in every variant \\
 Budget & 1000 patches per shape and epoch (120,000 per epoch), batch 20, learning rate $5 \cdot 10^{-4}$ halved on plateaus, up to 800 epochs & 3000 steps $\times$ 8 patches = 24,000 patches, Adam, constant learning rate $10^{-4}$, best of 12 validation checkpoints, 3 seeds \\
 \bottomrule
@@ -1158,18 +1158,18 @@ We process 20 patches at a time instead of one, which changes coordinates by at 
 
 \paragraph{Metrics on GSO.} Each of the 12 test objects is denoised in all six noise combinations.
 \begin{dashes}
-\item \textbf{CD} (Chamfer distance, $\times 10^4$) is computed as in Task~2.
+\item \textbf{CD} (Chamfer distance, $\times 10^4$) is computed as in Section~\ref{sec:common}.
 Both the denoised and the clean cloud are scaled with the clean cloud's unit sphere.
 For every point we take the squared distance to the nearest point of the other cloud, average these distances in each direction and add the two averages. CD penalises points off the surface as well as gaps and clumps.
 \item \textbf{P2S} (point-to-surface distance, $\times 10^6$) only asks whether the points lie on the true surface.
 For every denoised point we take the squared distance to the closest point of the object's original mesh, in units of the clean cloud's bounding radius, and average over the points.
 \end{dashes}
 
-\paragraph{Metrics on PU-Net.} We also run every model on the 20 PU-Net test shapes of Task~2 at 10K points and 1, 2 and 2.5\,\% noise, with CD and P2M ($\times 10^4$) exactly as in Task~2.
+\paragraph{Metrics on PU-Net.} We also run every model on the 20 PU-Net test shapes of Section~\ref{sec:repro} at 10K points and 1, 2 and 2.5\,\% noise, with CD and P2M ($\times 10^4$) exactly as in Section~\ref{sec:repro}.
 P2M is PyTorch3D's point-to-mesh distance, which measures the squared distances from the points to the mesh faces and from the faces to the points, with the default \texttt{min\_triangle\_area} of 0.005.
 PU-Net has no colour, so we give every point the same grey, all cues are exactly zero and every variant reduces to its geometric part.
 This measures whether fine-tuning on GSO changed PGD's behaviour on its original data.
-Our pipeline reproduces Task~2's PGD numbers at 1 and 2\,\% exactly (CD 1.798 and 2.430, P2M 0.469 and 0.729); at 2.5\,\% we use two iterations instead of the three of PGD's README, so these values (2.670 and 0.910) differ slightly from Task~2's 2.634 and 0.908.
+Our pipeline reproduces the PGD numbers of Table~\ref{tab:pgd} at 1 and 2\,\% exactly (CD 1.798 and 2.430, P2M 0.469 and 0.729); at 2.5\,\% we use two iterations instead of the three of PGD's README, so these values (2.670 and 0.910) differ slightly from the 2.634 and 0.908 there.
 
 \paragraph{Averaging and statistics.}
 A model's result for one setting is the mean over the test objects.
@@ -1193,7 +1193,7 @@ We checked that the expansion builds on exactly our initial selection, that no o
 
 Basically, now we want to answer two questions:
 \begin{dashes}
-\item Do the conclusions of the original 12-object experiment hold on 42 instead of 12 test objects? For this we evaluate the models trained on the 42 Task~3 training objects on the new test set.
+\item Do the conclusions of the original 12-object experiment hold on 42 instead of 12 test objects? For this we evaluate the models trained on the 42 initial training objects on the new test set.
 \item Does more training data help? For this we retrain all variants on the 126 training objects.
 \end{dashes}
 
@@ -1206,17 +1206,17 @@ The validation set has 240 fixed patches.
 
 \paragraph{Learning rate.}
 On the 126 objects, the learning-rate search on the control gave validation losses of 6.5094, 6.4770 and 6.4699 for $10^{-5}$, $10^{-4}$ and $10^{-3}$, so $10^{-3}$ won by 0.007.
-That is less than the difference between two executions of the identical $10^{-3}$ run on the Task~3 data (6.2413 and 6.2529), so the two rates are indistinguishable.
+That is less than the difference between two executions of the identical $10^{-3}$ run on the initial dataset (6.2413 and 6.2529), so the two rates are indistinguishable.
 We kept $10^{-4}$ so that the comparison of 42 and 126 training objects changes nothing but the data.
 
-\paragraph{Models trained on the Task 3 data.}
+\paragraph{Models trained on the initial dataset.}
 The models trained on 42 objects that we evaluate here come from a second execution of the identical training as in the original 12-object experiment (same configuration and seeds).
 GPU training is not bit-exact, so their weights differ slightly from the first execution.
 The best validation losses differ by 0.004 on average and at most 0.010, about as much as two identical runs.
 
 \subsection{Overview}
 
-\noindent The new test objects are harder for PGD than the Task~3 test objects (CD 3.846 against 3.375), so absolute numbers cannot be compared between Table~\ref{tab:extoverall}; only the changes can.
+\noindent The new test objects are harder for PGD than the 12 initial test objects (CD 3.846 against 3.375), so absolute numbers cannot be compared between the two test sets, only the changes can.
 
 
 \begin{table}[H]
@@ -1244,7 +1244,7 @@ The best validation losses differ by 0.004 on average and at most 0.010, about a
 \end{table}
 
 \paragraph{Models trained on 42 objects.}
-On the new test set, fine-tuning without colour helps less than on the Task~3 test set (P2S only $-1.1\,\%$), while all three colour variants gain clearly more (P2S $-5.4$ to $-6.5\,\%$).
+On the new test set, fine-tuning without colour helps less than on the initial test set (P2S only $-1.1\,\%$), while all three colour variants gain clearly more (P2S $-5.4$ to $-6.5\,\%$).
 Here, colour makes a visible difference on objects that the models have never seen.
 
 \paragraph{Models trained on 126 objects.}
@@ -1279,7 +1279,7 @@ The best models (grayscale and gated) end 4.7\,\% below the released PGD in CD a
 \begin{figure}[H]
 \centering
 \safeincludegraphics[width=\linewidth]{figures/colour_effect_extended_dataset.pdf}
-\caption{Change of CD and P2S of each colour variant relative to the geometry-only control of the same training set on the extended test set (42 objects), per setting. The top row shows the models trained on the 42 Task~3 objects, the bottom row those trained on 126 objects. Negative values mean that colour helps.}
+\caption{Change of CD and P2S of each colour variant relative to the geometry-only control of the same training set on the extended test set (42 objects), per setting. The top row shows the models trained on the 42 initial training objects, the bottom row those trained on 126 objects. Negative values mean that colour helps.}
 \label{fig:exteffect}
 \end{figure}
 
@@ -1303,7 +1303,7 @@ The models trained on 126 objects are 3.3 to 4.3\,\% worse in CD and 6.1 to 7.1\
 
 
 \paragraph{Relationship between evaluation populations.}
-The encoder results use the 42-object expanded GSO test split from Task~4,
+The encoder results use the 42-object expanded GSO test split of Section~\ref{sec:extended},
 whereas the latest post-PGD residual and colour-intervention analyses use
 60 held-out objects (46 meeting the controlled edge experiment criteria).
 These are distinct evaluation populations, and results must not be interpreted
@@ -1365,7 +1365,7 @@ same noisy point coordinates within each test case.}{fig:global}
 
 Both approaches are tested with the same colour interventions, the same sharp region and the same metrics, which come from one shared evaluation (\nolinkurl{src/task5/evaluate_gso.py}).
 Only the colours change, while the noisy coordinates and the trained weights stay fixed, so a difference between two conditions can only come from how a model uses colour.
-The encoder is tested on the 12 test objects of the Task~3 dataset and on the 42 test objects of the extended dataset, the residual approach on 60 further held-out objects.
+The encoder is tested on the 12 test objects of the initial dataset and on the 42 test objects of the extended dataset, the residual approach on 60 further held-out objects.
 The absolute numbers of the two approaches can therefore be compared based on their relative changes.
 
 \subsection{Colour conditions, regions and metrics}\label{t5sec:eval}
@@ -1409,7 +1409,7 @@ Besides the whole cloud, we evaluate three regions, defined on the clean cloud a
 \centering\small\renewcommand{\arraystretch}{1.2}
 \begin{tabularx}{\linewidth}{@{}X>{\centering\arraybackslash}p{3.6cm}>{\centering\arraybackslash}p{3.6cm}@{}}
 \toprule
- & Task~3 dataset & extended dataset \\
+ & initial dataset & extended dataset \\
 \midrule
 test objects & 12 & 42 \\
 with a sharp region & 12 & 42 \\
@@ -1459,7 +1459,7 @@ Table~\ref{t5tab:recovery} shows all models with their original colours.
 \toprule
  & CD ($\times 10^4$) & P2S ($\times 10^6$) & vs PGD & sharp P2S & vs PGD & sharp coverage \\
 \midrule
-\multicolumn{7}{@{}l}{\textit{Task~3 dataset, 12 test objects}} \\
+\multicolumn{7}{@{}l}{\textit{initial dataset, 12 test objects}} \\
 Noisy input & 7.134 & 307.62 & $+764.2\,\%$ & 303.37 & $+554.4\,\%$ & 259.7 \\
 PGD (released) & 3.375 & 35.59 &  & 46.36 &  & 156.5 \\
 geometry only & 3.258 $\pm$ 0.002 & 33.12 $\pm$ 0.34 & $-6.9\,\%$ & 44.45 $\pm$ 0.37 & $-4.1\,\%$ & 156.1 $\pm$ 1.2 \\
@@ -1484,7 +1484,7 @@ gated & 3.658 $\pm$ 0.011 & 38.75 $\pm$ 0.45 & $-9.5\,\%$ & 50.31 $\pm$ 0.11 & $
 At sharp features the error is higher than on the whole cloud for every model, for the released PGD 52.64 against 42.80 on the extended dataset.
 Fine-tuning also helps less there.
 On the extended dataset the control lowers the overall P2S by 5.4\,\% but the sharp P2S only by 2.7\,\%, and the colour variants lower them by 9.0 to 9.6\,\% and by 4.4 to 4.9\,\%.
-On the Task~3 dataset the pattern is the same (6.9 against 4.1\,\% for the control).
+On the initial dataset the pattern is the same (6.9 against 4.1\,\% for the control).
 The colour variants are better than the control at sharp features as well, 50.07 to 50.31 against 51.22 on the extended dataset, so colour does not cost anything at creases.
 
 \paragraph{Coverage barely changes.}
@@ -1530,7 +1530,7 @@ Model & Colours & change & $p$ & change & $p$ & change & $p$ \\
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{figures/colour_ablation.pdf}
-\caption{Change of P2S and sharp P2S of each colour model when its original colours are replaced, on the Task~3 dataset (12 test objects, top) and the extended dataset (42 test objects, bottom). Each bar is the mean relative change over all pairs of seed, object and noise level, and an asterisk marks $p < 0.05$ (\texttt{src/evaluation/plot\_task5.py}).}
+\caption{Change of P2S and sharp P2S of each colour model when its original colours are replaced, on the initial dataset (12 test objects, top) and the extended dataset (42 test objects, bottom). Each bar is the mean relative change over all pairs of seed, object and noise level, and an asterisk marks $p < 0.05$ (\texttt{src/evaluation/plot\_task5.py}).}
 \label{t5fig:ablation}
 \end{figure}
 
@@ -1546,12 +1546,12 @@ Whether training with colour actually leads to better geometric weights, or whet
 Shuffled colours raise the P2S of all three models on the extended dataset, by 1.5 to 3.0\,\% and significantly for each of them, and the sharp P2S by 1.0 to 2.1\,\%.
 Strong colour noise has the largest effect, with $+6.7\,\%$ for RGB fusion ($p = 0.007$), $+5.9\,\%$ for the gated variant and $+2.4\,\%$ for grayscale.
 The colour noise of the training data (Gaussian 0.05) raises P2S by 0.6 to 1.3\,\%, but not significantly, while CD rises slightly but consistently.
-On the 12 objects of the Task~3 dataset the directions are the same, but only shuffled colours reach significance in P2S (grayscale) and sharp P2S (RGB fusion).
+On the 12 objects of the initial dataset the directions are the same, but only shuffled colours reach significance in P2S (grayscale) and sharp P2S (RGB fusion).
 In short, the models gain almost nothing from correct colours but lose clearly with wrong ones.
 
 \paragraph{The gate does not protect against wrong colours.}
-The gated variant loses about as much as RGB fusion under strong colour noise (5.9 against 6.7\,\% on the extended dataset, 7.5 against 6.0\,\% on the Task~3 dataset).
-This fits the gate values we recorded for the gated models of the Task~3 dataset, where the gate stays close to one value per model (about 0.45 to 0.49) and barely reacts to colour noise.
+The gated variant loses about as much as RGB fusion under strong colour noise (5.9 against 6.7\,\% on the extended dataset, 7.5 against 6.0\,\% on the initial dataset).
+This fits the gate values we recorded for the gated models of the initial dataset, where the gate stays close to one value per model (about 0.45 to 0.49) and barely reacts to colour noise.
 For the gated variant the mean change under strong noise is large but not significant ($p = 0.25$), so the damage is concentrated on some objects rather than spread evenly.
 A plausible explanation is that Gaussian noise creates colour differences on every object, also on objects with a single colour, while shuffling only rearranges the colours an object already has.
 
@@ -1560,7 +1560,7 @@ Grayscale loses the least under strong colour noise (2.4\,\% against about 6\,\%
 It only sees the brightness part of the noise, while the other two models also see the noise in the chroma.
 
 \paragraph{Sharp features suffer no more than the rest.}
-On the extended dataset the change of the sharp P2S is smaller than that of the overall P2S under every condition, and on the Task~3 dataset the two are similar.
+On the extended dataset the change of the sharp P2S is smaller than that of the overall P2S under every condition, and on the initial dataset the two are similar.
 Wrong colours therefore do not damage the creases in particular, even though this is where colour edges and geometric edges coincide most often.
 
 \subsubsection{False edges at texture boundaries}\label{t5sec:texture}
@@ -1574,7 +1574,7 @@ The texture P2S shows how close the points of the texture region end up to the t
 \centering\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
 \begin{tabularx}{\linewidth}{@{}l*{4}{>{\centering\arraybackslash}X}@{}}
 \toprule
- & \multicolumn{2}{c}{Task~3 dataset} & \multicolumn{2}{c}{extended dataset} \\
+ & \multicolumn{2}{c}{initial dataset} & \multicolumn{2}{c}{extended dataset} \\
 \cmidrule(lr){2-3}\cmidrule(l){4-5}
  & texture P2S ($\times 10^6$) & normal jump ($\times 10^3$) & texture P2S ($\times 10^6$) & normal jump ($\times 10^3$) \\
 \midrule
@@ -1594,10 +1594,10 @@ gated & 28.11 $\pm$ 0.36 & 7.84 $\pm$ 0.26 & 23.29 $\pm$ 0.53 & 8.27 $\pm$ 0.07 
 
 \paragraph{Fine-tuning, not colour, raises the error on textured surfaces.}
 Table~\ref{t5tab:texture} shows that the released PGD is already very accurate on flat textured surfaces, with a texture P2S of 22.43 against 42.80 on the whole cloud of the extended dataset.
-Fine-tuning raises this error, for the control to 23.20 ($+3.4\,\%$) on the extended dataset and to 27.22 ($+9.5\,\%$) on the 7 textured objects of the Task~3 dataset, although it lowers the error of the whole cloud.
+Fine-tuning raises this error, for the control to 23.20 ($+3.4\,\%$) on the extended dataset and to 27.22 ($+9.5\,\%$) on the 7 textured objects of the initial dataset, although it lowers the error of the whole cloud.
 We did not investigate the reason for this further.
 The colour models add only a little on top of the control (23.29 to 23.51 against 23.20), and Table~\ref{t5tab:texture_ablation} shows that removing their colour does not lower the error significantly (between $-0.2$ and $+0.6\,\%$).
-On the Task~3 dataset the colour models are 2 to 5\,\% above the control and constant colours lower their texture P2S by 1.6 to 3.7\,\%, but with 7 objects none of these changes is significant.
+On the initial dataset the colour models are 2 to 5\,\% above the control and constant colours lower their texture P2S by 1.6 to 3.7\,\%, but with 7 objects none of these changes is significant.
 
 \begin{table}[H]
 \centering\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.1}
@@ -1631,7 +1631,7 @@ Model & Colours & change & $p$ & change & $p$ \\
 \paragraph{Texture does not create false geometric steps.}
 The normal jump in Table~\ref{t5tab:texture} is 25.8 for the noisy input and about 8.3 for every denoiser on the extended dataset.
 The colour models are not worse than the released PGD or the control, with 8.25 to 8.35 against 8.38 and 8.36.
-On the Task~3 dataset they lie between 7.58 and 7.84, around the control (7.76) and below the released PGD (8.07).
+On the initial dataset they lie between 7.58 and 7.84, around the control (7.76) and below the released PGD (8.07).
 If texture created false geometric edges, the jump should fall when we remove the colour.
 Table~\ref{t5tab:texture_ablation} shows the opposite, as constant colours \emph{raise} it by 1.4 to 2.1\,\% (significant for RGB fusion and the gated variant).
 Shuffled and strongly noisy colours, on the other hand, lower it slightly, by 0.6 to 1.1\,\% and significantly in all six cases.
