@@ -63,6 +63,7 @@
 \end{itemize}
 \vspace{1.3em}
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Introduction}
 
 \subsection{Motivation}
@@ -108,6 +109,7 @@ The following sections will explain our approach and guide you through the exper
 
 %\noindent Throughout the report, CD, P2S and P2M are error measures, so \textbf{smaller is better} everywhere.
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{PGD point cloud denoising and point weighting}\label{sec:pgd}
 
 \paragraph{Patches.}
@@ -199,37 +201,37 @@ These weights are learned, but they depend only on the geometry and on features 
 The authors trained PGD on the PU-Net training set, 40 shapes at 10K, 30K and 50K points with noise between 0.5 and 2\,\% and \emph{without colour}.
 We use their checkpoint unchanged as the reference \textbf{PGD (released)}.
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Colour-weighted PGD and its four variants}\label{sec:method}
 
 \subsection{Colour cues}\label{sec:cues}
 
-For every point $i$ and each of its 16 neighbours $j$ we compute two numbers, the \emph{colour cue}
+For every point $i$ and each of its 16 neighbours $j$ we compute two numbers, which we call \emph{colour cue}:
 \begin{equation}
 c_{ij} = \tfrac{1}{100}\,\bigl(\,|L_i - L_j|,\ \lVert (a_i, b_i) - (a_j, b_j) \rVert\,\bigr).
 \label{eq:cue}
 \end{equation}
-$L$, $a$ and $b$ are the coordinates of the colour in the CIE Lab space, into which we convert the RGB values of the point cloud.
-Three choices are behind this definition.
+$L$, $a$ and $b$ are the coordinates of the colour in the CIE Lab space, into which we convert the RGB values of the point cloud. Here are teh reasons for our choices:
 
 \begin{dashes}
-\item \textbf{Differences instead of absolute colours.} An absolute colour describes the object (a red mug), a difference between two neighbours describes an edge in the texture. A constant colour then gives zero cues, so every variant behaves like the geometry-only control on objects without texture and on PU-Net, which has no colour at all (we give every PU-Net point the same grey, and all cues are exactly zero). An absolute input of zero would instead mean ``black''.
-\item \textbf{Lab instead of RGB.} In Lab, equal distances correspond roughly to equally strong perceived differences, and the space separates brightness $L$ from chroma $(a, b)$. A brightness edge can come from texture or from shading, while a chroma edge comes almost always from the texture itself. Separating the two lets the network treat them differently, and it makes the grayscale ablation possible. ``RGB fusion'' in the brief refers to fusing the colour information without a gate; it uses the same colour information, only expressed in Lab.
-\item \textbf{Magnitudes divided by 100.} $L$ ranges from 0 to 100, so the cues lie roughly between 0 and 1, the same order as the coordinates in the unit sphere. Taking the magnitude $|L_i - L_j|$ drops the sign, i.e.\ whether the neighbour is darker or brighter (a limitation, see Section~\ref{sec:summary}).
+\item \textbf{Differences instead of absolute colours.} While an absolute colour can describe an object (e.g. a red mug), a difference between two geometric neighbours that might describe an edge with overlapping texture is harder to explain by one single colour. In fact, a constant colour here gives zero cues, so every variant behaves like the geometry-only control on objects without texture.
+\item \textbf{Lab instead of RGB.} In Lab, equal distances correspond roughly to equally strong perceived differences. Additionally, the space separates brightness $L$ from chroma $(a, b)$. A brightness edge can come from texture or from shading, while a chroma edge comes almost always from the texture itself. Separating the two lets the network treat them differently, which also makes the grayscale ablation possible (Section~\ref{sec:variants}).
+\item \textbf{Magnitudes divided by 100.} $L$ ranges from 0 to 100, so the cues lie roughly between 0 and 1, the same order as the coordinates in the unit sphere. Taking the magnitude $|L_i - L_j|$ drops the sign, i.e.\ whether the neighbour is darker or brighter (for limitations, see Section~\ref{sec:summary}).
 \end{dashes}
 
 \subsection{Where colour enters}\label{sec:where}
 
-The cue enters PGD in exactly one place, the neighbourhood weighting of the first downsampling block (\texttt{Rfe\_1} in the block \texttt{encoder\_blocks[1]}).
+The cue enters PGD in exactly one place, naimly the neighbourhood weighting of the first downsampling block (\texttt{Rfe\_1} in the block \texttt{encoder\_blocks[1]}).
 We add a new linear map $W_c$ from the two cue values to the 48 channels of the first layer of the geometric encoding:
 \begin{equation}
 h_{ij} = W_g\,[\,p_i,\ p_j,\ p_i - p_j,\ \lVert p_i - p_j \rVert\,] + b + W_c\, \tilde c_{ij},
 \qquad W_c \in \mathbb{R}^{48 \times 2}.
 \label{eq:inject}
 \end{equation}
+
 $W_g$ and $b$ are PGD's own weights, and $\tilde c_{ij}$ is the cue after the variant has filtered it (Section~\ref{sec:variants}).
-Everything after this layer is PGD's own code: the feature $f_{ij}$ now also depends on colour, therefore the softmax weights $a_{ij}$ depend on colour, and colour decides how strongly each neighbour enters the point's feature (Figure~\ref{fig:method}).
-We chose this block for three reasons.
-It is the first place where PGD looks at neighbourhoods, it still works on all 1000 points of the patch (later blocks see subsets), so every point has its own measured colour, and a change at the start of the encoder can still influence every later block and the codebook matching.
+Everything after this layer is PGD's own code, here the feature $f_{ij}$ now though also depends on colour, therefore the softmax weights $a_{ij}$ depend on colour, and colour decides how strongly each neighbour enters the point's feature (Figure~\ref{fig:method}).
+We chose this block because it is the first place where PGD looks at neighbourhoods, it still works on all 1000 points of the patch (later blocks see subsets), so every point has its own measured colour, and a change at the start of the encoder can still influence every later block and the codebook matching.
 
 \begin{figure}[H]
 \centering
@@ -266,9 +268,9 @@ It is the first place where PGD looks at neighbourhoods, it still works on all 1
 
 \subsection{The four variants}\label{sec:variants}
 
-The brief asks for three kinds of input, and we add a fourth as an ablation.
-All four variants contain exactly the same modules, including $W_c$ and the gate, so they have the same number of parameters.
-They differ only in the cue $\tilde c_{ij}$ that reaches $W_c$ (Table~\ref{tab:variants}).
+All four variants contain exactly the same modules, including $W_c$ and the gate, so they have the same number of parameters. They differ only in the cue $\tilde c_{ij}$ that reaches $W_c$ (Table~\ref{tab:variants}).
+Setting a cue to zero removes its information without adding a false signal, because a cue is a difference and zero only means that the colour does not change, whereas with absolute colours zero would mean black (see Section~\ref{sec:cues}).
+Also note, that we keep the name \emph{RGB fusion} for the variant in which both cues enter unfiltered, although, like every variant, it receives the colour as differences in Lab (Section~\ref{sec:cues}).
 
 \begin{table}[H]
 \centering\small\renewcommand{\arraystretch}{1.3}
@@ -276,7 +278,7 @@ They differ only in the cue $\tilde c_{ij}$ that reaches $W_c$ (Table~\ref{tab:v
 \toprule
 Variant & Cue $\tilde c_{ij}$ that enters $W_c$ & Question it answers \\
 \midrule
-geometry only & $(0,\ 0)$ & What does the same fine-tuning achieve without any colour? This is the \textbf{control} for all colour comparisons. \\
+geometry only & $(0,\ 0)$ & What does the same fine-tuning achieve without any colour? \\
 grayscale & $(|\Delta L|,\ 0)$ & Does brightness alone help? (our extra ablation) \\
 RGB fusion & $(|\Delta L|,\ \lVert \Delta ab \rVert)$ & Does colour help if it enters unfiltered (``straightforward RGB fusion'')? \\
 gated & $g_i \cdot (|\Delta L|,\ \lVert \Delta ab \rVert)$ & Does a learned gate that decides how much colour to trust help further? \\
@@ -292,10 +294,10 @@ Its three inputs describe the neighbourhood.
 The first is the surface variation $3\lambda_1 / (\lambda_1 + \lambda_2 + \lambda_3)$, where $\lambda_1 \le \lambda_2 \le \lambda_3$ are the eigenvalues of the covariance of the 16 neighbour positions; it is 0 on a plane and grows on edges, corners and in noise.
 The other two are the mean $|\Delta L|$ and the mean $\lVert \Delta ab \rVert$ over the 16 neighbours.
 These go through a network with 3 inputs, 16 hidden units and one output, followed by a sigmoid.
-The gate sees geometry as well as colour because whether a colour edge can be trusted depends on the geometry around it: on a flat, printed surface (a board game) colour edges say nothing about the shape, while at a geometric edge they often coincide with it.
+The gate sees geometry as well as colour because whether a colour edge can be trusted depends on the geometry around it. On a flat, printed surface (a board game) colour edges say nothing about the shape, while at a geometric edge they often coincide with it.
 The bias of its output layer starts at zero, so at the beginning the gate is about 0.5.
 
-\subsection{What is trained and what stays frozen}\label{sec:trained}
+\subsection{Trained vs Frozen}\label{sec:trained}
 
 \begin{table}[H]
 \centering\small\renewcommand{\arraystretch}{1.2}
@@ -306,52 +308,44 @@ Part & Parameters & During fine-tuning \\
 PGD's first downsampling block (\texttt{encoder\_blocks[1]}) & 15,624 & trained \\
 \quad our colour map $W_c$ ($48 \times 2$, no bias) & 96 & trained \\
 \quad our gate ($3 \cdot 16 + 16 + 16 + 1$) & 81 & trained \\
-all other parts of PGD (start block, three downsampling blocks, decoder, head) & 871,394 & frozen \\
+ other parts of PGD (start block,  downsampling blocks, decoder, head) & 871,394 & frozen \\
 \midrule
 total & 887,195 & 15,801 trained (1.8\,\%) \\
 \bottomrule
 \end{tabularx}
-\caption{Parameters of colour-weighted PGD. The released PGD has 887,018 parameters; our model adds the 177 of $W_c$ and the gate. The codebooks are buffers, not parameters, and stay frozen as well.}
+\caption{Parameters of colour-weighted PGD. The released PGD has 887,018 parameters; our model adds the 177 of $W_c$ and the gate. The codebooks stay frozen as well.}
 \label{tab:params}
 \end{table}
 
-\noindent We fine-tune the whole first downsampling block, not only the new colour map, for two reasons.
-First, with only $W_c$ and the gate trainable, the geometry-only control would have nothing to train, because its cue is zero, and the colour variants would be compared with an untrained model.
+\noindent We fine-tune the whole first downsampling block, firstly because with only $W_c$ and the gate trainable, the geometry-only control would have nothing to train, as its cue is zero, and therefore the colour variants would be compared with an untrained model.
 Training the same block in every variant gives each the same capacity, and the geometry-only control then shows what fine-tuning on the new data achieves by itself.
-Second, in an early test the colour map alone did not learn.
-Fine-tuning is allowed: the brief asks to ``extend one pretrained baseline'' and to keep a ``training budget'' comparable, so training is expected.
-Freezing everything except one block and starting $W_c$ at zero keeps the change to PGD small.
+Additionaly, in an early test the colour map alone did not learn.
 
-\paragraph{Every variant starts as the released PGD.}
-Because $W_c$ starts at zero, Equation~\eqref{eq:inject} reduces to PGD's own layer before the first training step, whatever the cue is.
-A test checks that every fresh model gives exactly the released PGD's output.
-On the GPU we also compare our denoising pipeline with PGD's own \texttt{patch\_based\_denoise}: the largest difference in any coordinate of a test cloud is $9.1 \cdot 10^{-5}$, the same for the released PGD and for all four fresh variants.
-It therefore comes from the pipeline, not from our module: we look up the 1000 points of a patch with \texttt{torch.cdist}, PGD with PyTorch3D's nearest-neighbour search, and the two break ties at patch borders differently.
-Our only other change to PGD's procedure is that the colours travel with the points through the patches.
+\subsection{Two corrections for training}\label{sec:fixes}
 
-\subsection{Two corrections that training needed}\label{sec:fixes}
+The following two corrections apply to \emph{every} variant in the same way. We added these because they make the fine-tuning actually work.
 
-The following two corrections apply to \emph{every} variant in the same way.
-They are not variants; without them, fine-tuning did not work at all.
+\paragraph{BatchNorm affecting PGD's statistics.}
+A BatchNorm layer brings every feature channel into a common range by subtracting the channel's mean and dividing by its standard deviation, and it then applies a learned scale and shift.
+In training mode it takes the mean and variance from the current batch and also updates stored running averages of them, while in evaluation mode (\texttt{.eval()}) it only uses the stored values, which in the released checkpoint come from PGD's own training.
 
-\paragraph{1. BatchNorm keeps PGD's statistics.}
-A BatchNorm layer normalises each channel with a mean and a variance.
-During training it uses the statistics of the current batch and updates stored running averages; in evaluation mode (\texttt{.eval()}) it uses the stored ones.
-In our first GPU run the trained block re-estimated these statistics on our batches, and the validation loss \emph{rose} above the released PGD (from 6.31 to 6.88 after 250 steps).
-A check with learning rate 0, i.e.\ without any weight change, reproduced the rise (6.45 to 7.04 in 40 steps), so it came from the statistics alone: our small GSO batches differ from PGD's training batches, and the frozen later blocks expect features normalised with the original statistics.
-All BatchNorm layers therefore stay in evaluation mode and keep PGD's statistics; their scale and shift weights are still trained.
+In our first GPU run the block we train was in training mode, so its BatchNorm layers normalised with the statistics of our GSO batches and gradually overwrote PGD's stored values.
+The validation loss then rose above the released PGD (from 6.31 to 6.88 after 250 steps). As we expected better results because of fine-tuning, we, to separate the effect of the weights from that of the statistics, repeated the run with learning rate 0, so that no weight changes and only the stored statistics are updated.
+As the loss again rose (6.45 to 7.04 in 40 steps), we concluded that the statistics alone caused it. We believe this happens because the frozen downstream blocks expect features normalised with PGD's statistics, and the statistics of our small GSO batches shift and scale the same values differently. All BatchNorm layers therefore stay in evaluation mode and keep PGD's statistics, while their scale and shift are still trained.
 
-\paragraph{2. Exact gradients through the frozen codebooks.}
-PGD's decoder replaces a feature $z_e$ by its codebook entry $z_q$.
-For training, PGD uses the straight-through estimator: it computes $z_e + \mathrm{sg}(z_q - z_e)$, where $\mathrm{sg}$ stops the gradient.
-The value is $z_q$, but the gradient flows as if the replacement were the identity.
-This suits PGD's own training, because there the codebook entries follow the features by an exponential moving average.
-In our fine-tuning the codebooks are frozen, so the straight-through gradient describes a different function from the one we evaluate.
-We measured this on a GSO batch: a small step along the gradient reduced the loss 75 times less than the gradient predicted, and over 3000 steps the training loss did not decrease at all (6.46 to 6.52).
-PGD's quantisation is soft (a weighted combination of codebook entries) and therefore differentiable, so we compute the same value without the stop-gradient.
-This gives the exact gradient: the same small step then achieved 88\,\% of the predicted reduction.
-The forward value is identical to PGD's (tested), and PGD's own files are not changed.
+\paragraph{Exact gradients through the frozen codebooks.}
+Because the block we train sits at the start of the encoder, its gradient has to travel back through the decoder, where every skip feature $z_e$ passes through a codebook and is replaced by its quantised version $z_q$ (Figure~\ref{fig:pgd}).
+At each codebook, the chain rule therefore needs to know how much $z_q$ moves when $z_e$ moves.
+PGD does not compute this but uses the straight-through estimator, which writes the replacement as $z_e + \mathrm{sg}(z_q - z_e)$, where $\mathrm{sg}$ stops the gradient.
+The forward pass thus still uses $z_q$, but the backward pass assumes that $z_q$ moves exactly as much as $z_e$.
+This is reasonable in PGD's own training, where the codebook entries follow the features by an exponential moving average.
 
+In our fine-tuning the codebooks are frozen, and $z_q$ mostly stays close to its nearest entry when $z_e$ changes slightly, so the gradient promises a much larger effect than the network actually shows. On a GSO batch, a small step along this gradient lowered the loss 75 times less than predicted, and over 3000 training steps the loss did not decrease at all (6.46 to 6.52).
+Since PGD's soft quantisation is differentiable, we compute $z_q$ directly without stopping the gradient, which gives the exact gradient.
+The same small step then achieved 88\,\% of the predicted reduction.
+The computed values are identical to PGD's (tested), and PGD's own files are not changed.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Experimental setup and comparison on the Task~3 dataset}\label{sec:setup}
 
 \subsection{Data}
@@ -445,7 +439,7 @@ We process 20 patches at a time instead of one, which changes coordinates by at 
 
 \paragraph{Metrics on PU-Net.} We also run every model on the 20 PU-Net test shapes of Task~2 at 10K points and 1, 2 and 2.5\,\% noise, with CD and P2M ($\times 10^4$) exactly as in Task~2.
 P2M is PyTorch3D's point-to-mesh distance, which measures the squared distances from the points to the mesh faces and from the faces to the points, with the default \texttt{min\_triangle\_area} of 0.005.
-PU-Net has no colour, so all cues are zero and every variant reduces to its geometric part.
+PU-Net has no colour, so we give every point the same grey, all cues are exactly zero and every variant reduces to its geometric part.
 This measures whether fine-tuning on GSO changed PGD's behaviour on its original data.
 Our pipeline reproduces Task~2's PGD numbers at 1 and 2\,\% exactly (CD 1.798 and 2.430, P2M 0.469 and 0.729); at 2.5\,\% we use two iterations instead of the three of PGD's README, so these values (2.670 and 0.910) differ slightly from Task~2's 2.634 and 0.908.
 
@@ -459,6 +453,7 @@ To test the colour effect, we compare each colour variant with the geometry-only
 \item \textbf{$p$:} the Wilcoxon signed-rank test on these per-object differences. It asks whether the differences fall on one side of zero more consistently than chance would explain, without assuming a normal distribution. $p < 0.05$ (bold) counts as significant. With 12 objects the smallest possible $p$ is 0.0005, reached only if all 12 objects improve.
 \end{dashes}
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Results on the Task~3 dataset}\label{sec:results}
 
 \subsection{Training}
@@ -631,6 +626,7 @@ Since all cues are zero on PU-Net, this is the effect of the changed geometric w
 It is not overfitting to a test set, as the models never saw PU-Net during fine-tuning; it is a domain shift: one block of PGD adapts to GSO's objects and loses a little of its fit to PU-Net's shapes.
 For the colour question this does not matter, because it affects the control and the colour variants equally.
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{Summary on the Task 3 dataset}
 
 \begin{dashes}
@@ -757,6 +753,7 @@ Every colour variant lowers both errors on average, and 9 of the 12 comparisons 
 The detailed tables per setting are in \nolinkurl{results/task4/colour_weighted_pgd/extended_dataset/summary/} (\texttt{gso\_cd.csv}, \texttt{gso\_p2s.csv}).
 On PU-Net nothing changes: the models trained on 126 objects are 3.3 to 4.3\,\% worse in CD and 6.1 to 7.1\,\% worse in P2M than the released PGD, about as much as those trained on 42 objects.
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Summary and limitations}\label{sec:summary}
 
 \paragraph{Answer to the brief.}
@@ -777,6 +774,7 @@ We extended PGD with a colour-dependent neighbourhood weighting in its first dow
 \item The learning rate was chosen on the control only, and the budget of 3000 steps was not varied.
 \end{dashes}
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Code and result files}\label{sec:code}
 
 \begin{table}[H]
