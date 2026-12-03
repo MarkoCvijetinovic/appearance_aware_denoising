@@ -236,11 +236,16 @@ Because the optimiser never updates the entries, PGD stores the codebooks as buf
 In our fine-tuning the update by the moving average is switched off as well, so the codebooks stay exactly as in the released checkpoint.
 
 \paragraph{How PGD weights the neighbours.}\label{par:rfe}
-For our extension, the decisive part is the neighbourhood aggregation in the downsampling blocks. In each of these blocks two modules called \texttt{RFE} run in a row, and each of them looks at the 16 nearest neighbours $j$ of every point $i$.
+For our extension, the decisive part is the neighbourhood aggregation in the downsampling blocks.
+Each of these blocks first maps the feature of every point by a linear layer to a smaller size, in the first block from 32 to 24 channels, and then runs two modules called \texttt{RFE} in a row.
+Each \texttt{RFE} updates the feature of every point from its 16 nearest neighbours, and since the second works on the output of the first, it indirectly also sees the neighbours of the neighbours.
+The outputs of both are joined, added to a direct path from the block's input, and farthest point sampling then keeps a subset of the points.
+
+Inside an \texttt{RFE}, every point $i$ is compared with each of its 16 nearest neighbours $j$.
 It first describes the geometric relation between the two by 10 numbers, namely the positions $p_i$ and $p_j$, their difference $p_i - p_j$ and their distance $\lVert p_i - p_j \rVert$.
 Because PGD measures all positions relative to $p_i$, the first three numbers are zero, and the encoding in effect consists of the offset to the neighbour and its length.
-Two layers turn this encoding into a feature $f_{ij}$, which is then joined with the current feature $x_j$ of the neighbour.
-From the joined vector, a linear layer followed by a softmax over the 16 neighbours computes a weight $a_{ij}$ for every neighbour and every feature channel, and the new feature of point $i$ is then the weighted sum $\sum_j a_{ij} \odot [f_{ij}, x_j]$.
+Two layers turn this encoding into a pair feature $f_{ij}$, which in the first block has 24 channels and is then joined with the feature $x_j$ of the neighbour into 48 channels.
+From this joined vector, a linear layer followed by a softmax over the 16 neighbours computes a weight $a_{ij}$ for every neighbour and every channel, and a last layer turns the weighted sum $\sum_j a_{ij} \odot [f_{ij}, x_j]$ into the new feature of point $i$.
 
 PGD therefore does \emph{not} treat all neighbours equally, unlike ScoreDenoise, on which both baselines build and which averages over the neighbours with equal weights.
 These weights are learned, but they depend only on the geometry and on features that are themselves computed from the geometry, and this is exactly where we let colour in.
@@ -908,7 +913,12 @@ h_{ij} = W_g\,[\,p_i,\ p_j,\ p_i - p_j,\ \lVert p_i - p_j \rVert\,] + b + W_c\, 
 \end{equation}
 
 $W_g$ and $b$ are PGD's own weights, and $\tilde c_{ij}$ is the cue after the variant has filtered it (Section~\ref{sec:variants}).
-Everything after this layer is PGD's own code, here the feature $f_{ij}$ now though also depends on colour, therefore the softmax weights $a_{ij}$ depend on colour, and colour decides how strongly each neighbour enters the point's feature (Figure~\ref{fig:method}).
+Figure~\ref{fig:method} follows one point $i$ and one of its 16 neighbours $j$ through this \texttt{RFE}.
+The geometric encoding of 10 numbers is mapped by $W_g$ to 48 numbers, and the colour cue of 2 numbers, after the variant filter, is mapped by $W_c$ to 48 numbers as well.
+Both are added, so the result still has 48 numbers but now depends on colour, and BatchNorm, ReLU and a second layer reduce it to the pair feature $f_{ij}$ with 24 channels.
+From here on everything is PGD's own computation, but since $f_{ij}$ depends on colour, so do the weights $a_{ij}$.
+Colour therefore does not add a value of its own to the feature of point $i$, but changes how strongly each neighbour counts in it.
+The second \texttt{RFE} and all later blocks see colour only through the features that this first \texttt{RFE} has already updated.
 We chose this block because it is the first place where PGD looks at neighbourhoods, it still works on all 1000 points of the patch (later blocks see subsets), so every point has its own measured colour, and a change at the start of the encoder can still influence every later block and the codebook matching.
 
 \begin{figure}[H]
@@ -916,31 +926,54 @@ We chose this block because it is the first place where PGD looks at neighbourho
 \resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[font=\scriptsize, >={Stealth[length=4pt]},
   box/.style={draw=black!55, rounded corners=2pt, align=center, inner sep=3pt, minimum height=9mm},
-  pgd/.style={box, fill=pgdfill}, new/.style={box, fill=newfill}, arr/.style={->, thick, black!70}]
-\node[pgd, text width=36mm] (geo) at (-0.1,0) {geometric encoding of\\neighbour $j$: $p_i,\ p_j,\ p_i-p_j,\ \lVert p_i-p_j\rVert$};
-\node[pgd, text width=21mm] (wg) at (3.75,0) {first layer\\$W_g$: $10 \to 48$};
-\node[circle, draw=black!70, thick, inner sep=1.5pt] (plus) at (9.0,0) {$+$};
-\node[new, text width=17mm] (lab) at (-0.65,-1.65) {Lab colours\\of $i$ and $j$};
-\node[new, text width=25mm] (cue) at (2.35,-1.65) {cue $c_{ij}$ (Eq.~\ref{eq:cue})\\$|\Delta L|,\ \lVert \Delta ab \rVert$};
-\node[new, text width=27mm] (sel) at (5.75,-1.65) {variant filter $\tilde c_{ij}$\\(Table~\ref{tab:variants})};
-\node[new, text width=21mm] (wc) at (9.0,-1.65) {$W_c$: $2 \to 48$\\initialised to zero};
-\node[new, text width=50mm] (gate) at (5.75,-3.35) {gate (only \emph{gated}): surface variation,\\mean $|\Delta L|$, mean $\lVert \Delta ab \rVert$ $\to$ MLP $3{-}16{-}1$ $\to$ $g_i \in (0,1)$};
-\node[pgd, text width=34mm] (rest) at (13.35,0) {rest of the encoding\\(BatchNorm, ReLU, $48 \to 24$): $f_{ij}$};
-\node[pgd, text width=34mm] (score) at (13.35,-1.65) {neighbour weights $a_{ij}$:\\softmax over the 16 neighbours};
-\node[pgd, text width=34mm] (sum) at (13.35,-3.35) {$\sum_j a_{ij} \odot [f_{ij}, x_j]$, MLP\\$\to$ new feature of point $i$};
-\draw[arr] (geo) -- (wg);
+  pgd/.style={box, fill=pgdfill}, new/.style={box, fill=newfill}, arr/.style={->, thick, black!70},
+  size/.style={font=\scriptsize\itshape, text=black!60}]
+% block level
+\node[font=\small\bfseries, anchor=west] at (-1.79,1.45) {First downsampling block, all 1000 points};
+\node[pgd, text width=22mm] (in) at (0.00,0) {feature $x_i$\\32 channels};
+\node[pgd, text width=22mm] (mlp0) at (3.02,0) {linear layer\\$32 \to 24$};
+\node[new, text width=22mm, very thick] (rfe1) at (6.05,0) {first \texttt{RFE}\\colour enters};
+\node[pgd, text width=22mm] (rfe2) at (9.07,0) {second \texttt{RFE}\\$24 \to 24$};
+\node[pgd, text width=25mm] (join) at (12.32,0) {join both, $+$ direct\\path: 48 channels};
+\node[pgd, text width=22mm] (fps) at (15.57,0) {farthest point\\sampling: 800};
+\draw[arr] (in) -- (mlp0);
+\draw[arr] (mlp0) -- (rfe1);
+\draw[arr] (rfe1) -- (rfe2);
+\draw[arr] (rfe2) -- (join);
+\draw[arr] (rfe1.north) -- ++(0.00,0.4) -| (join.north);
+\draw[arr] (join) -- (fps);
+% zoom
+\draw[dashed, black!45] (rfe1.south west) -- (-1.79,-1.3);
+\draw[dashed, black!45] (rfe1.south east) -- (17.14,-1.3);
+\node[font=\small\bfseries, anchor=west] at (-1.79,-1.6) {Inside the first \texttt{RFE}, one point $i$ and one of its 16 neighbours $j$};
+% pair level, geometry row
+\node[pgd, text width=27mm] (enc) at (0.00,-2.8) {$p_i,\ p_j,\ p_i - p_j,$\\$\lVert p_i - p_j \rVert$: 10};
+\node[pgd, text width=22mm] (wg) at (3.25,-2.8) {$W_g$\\$10 \to 48$};
+\node[circle, draw=black!70, thick, inner sep=1.5pt] (plus) at (6.05,-2.8) {$+$};
+\node[pgd, text width=26mm] (f) at (9.07,-2.8) {BatchNorm, ReLU,\\$48 \to 24$: $f_{ij}$};
+\node[pgd, text width=25mm] (cat) at (12.32,-2.8) {$[f_{ij}, x_j]$\\$24 + 24 = 48$};
+\node[pgd, text width=22mm] (soft) at (15.57,-2.8) {linear, softmax\\over 16: $a_{ij}$};
+% colour row
+\node[new, text width=27mm] (cue) at (0.00,-4.5) {cue $c_{ij}$: $|\Delta L|$,\\$\lVert \Delta ab \rVert$: 2};
+\node[new, text width=22mm] (filt) at (3.25,-4.5) {variant\\filter: $\tilde c_{ij}$};
+\node[new, text width=22mm] (wc) at (6.05,-4.5) {$W_c$: $2 \to 48$\\initialised to zero};
+\node[new, text width=48mm] (gate) at (3.25,-6.1) {gate (only \emph{gated}): surface variation,\\mean $|\Delta L|$, mean $\lVert \Delta ab \rVert$\\$\to$ MLP $3{-}16{-}1$ $\to$ one $g_i$ per point};
+% sum
+\node[pgd, text width=35mm] (sum) at (13.94,-4.9) {$\sum_j a_{ij} \odot [f_{ij}, x_j]$: 48\\last layer $48 \to 24$: new $x_i$};
+\draw[arr] (enc) -- (wg);
 \draw[arr] (wg) -- (plus);
-\draw[arr] (lab) -- (cue);
-\draw[arr] (cue) -- (sel);
-\draw[arr] (sel) -- (wc);
+\draw[arr] (plus) -- (f);
+\draw[arr] (f) -- (cat);
+\draw[arr] (cat) -- (soft);
+\draw[arr] (cue) -- (filt);
+\draw[arr] (filt) -- (wc);
 \draw[arr] (wc) -- (plus);
-\draw[arr] (cue.south) |- (gate.west);
-\draw[arr] (gate) -- (sel);
-\draw[arr] (plus) -- (rest);
-\draw[arr] (rest) -- (score);
-\draw[arr] (score) -- (sum);
+\draw[arr] (gate) -- (filt);
+\draw[arr] (soft) |- (sum.east);
+\draw[arr] (cat.south) -- (cat.south |- sum.north);
+\node[size, anchor=west] at (7.39,-4.9) {16 pairs per point};
 \end{tikzpicture}}
-\caption{Colour-weighted PGD inside \texttt{Rfe\_1} of PGD's first downsampling block, for one point $i$ and one of its 16 neighbours $j$. Blue: PGD's own computation (in this block all of it is fine-tuned). Orange: our additions. With $W_c = 0$ the block computes exactly what the released PGD computes. The rest of the network (all other blocks, the codebooks and the output head) is frozen.}
+\caption{Colour-weighted PGD in PGD's first downsampling block (top, all 1000 points) and inside its first \texttt{RFE} for one point $i$ and one of its 16 neighbours $j$ (bottom). The numbers give the size of each result. Blue: PGD's own computation (in this block all of it is fine-tuned). Orange: our additions. With $W_c = 0$ the block computes exactly what the released PGD computes. The rest of the network (all other blocks, the codebooks and the output head) is frozen.}
 \label{fig:method}
 \end{figure}
 
