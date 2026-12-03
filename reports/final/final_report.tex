@@ -36,6 +36,7 @@
 \newcommand{\cl}[1]{\cellcolor{close}#1}
 \newcommand{\of}[1]{\cellcolor{off}#1}
 \newcommand{\nv}{--}
+\newcommand{\own}[1]{#1\rlap{\textsuperscript{\dag}}}
 
 % dash lists in the bodyUlaş Altun,
 \newlist{dashes}{itemize}{1}
@@ -291,7 +292,7 @@ The network learns to optimize $\epsilon_\theta(x_t,t)$ to be close to $\frac{x_
 
 Given a noisy point cloud, the network estimates the clean endpoint from the current state and predicts the next reverse-diffusion step. Repeating this process progressively produces a denoised cloud.
 
-\subsection{Reproduction with documented settings}
+\subsection{Reproduction with documented settings}\label{sec:repro}
 
 We ran each baseline exactly as the README in its openly accessible repository describes, with the released checkpoint, and compared the results with those in its own paper.
 
@@ -302,6 +303,9 @@ Both methods ran on a Google Colab T4 GPU in separate environments and got the s
 Both papers build on the noise definition of ScoreDenoise.
 A noise level of $x$\,\% means that every coordinate of every point receives independent Gaussian noise with mean zero and a standard deviation of $x$\,\% of the shape's radius.
 The radius is the distance from the centre of the shape's bounding box to its farthest point, so the noise grows with the size of the shape.
+PGD's paper also reports 2.5\,\% noise, for which the public data has no noisy point clouds.
+We therefore generated them ourselves from the clean test clouds at 10K and 50K points, with exactly this definition and a fixed seed (\nolinkurl{src/data/corruption.py}).
+These clouds are a different random draw than the ones used in PGD's paper, and Section~\ref{sec:means} checks that they behave in the same way.
 Table~\ref{tab:setup} lists the per-method settings.
 
 \begin{table}[H]
@@ -314,7 +318,7 @@ Code & \texttt{git-guocc/PGD}, commit \texttt{b5dc8be} & \texttt{matvogel/P2P-Br
 Checkpoint & \texttt{PGD.ckpt}, see repository & \texttt{PVDS\_PUNet/latest.pth} from the authors' Google Drive (object model, xyz only) \\
 Environment & Python 3.10, PyTorch 2.3.1, CUDA 11.8, PyTorch3D 0.7.8 & Python 3.10, PyTorch 2.1.2, CUDA 11.8, PyTorch3D 0.7.8 \\
 %Command & {\footnotesize\texttt{test.py --ckpt pretrained/PGD.ckpt --resolutions 10000\_poisson,50000\_poisson --noise\_lvls 0.01,0.02 --niters 2}} & {\footnotesize\texttt{evaluate\_objects.py --model\_path ./pretrained/PVDS\_PUNet/latest.pth --dataset PUNet --steps 5}}, then again with \texttt{--steps 3} \\
-Settings & 10K and 50K points, 1\,\% and 2\,\% noise; the model is applied twice (\texttt{niters 2}, as the README prescribes for these noise levels) & 10K and 50K points, 1\,\%, 2\,\% and 3\,\% noise; 5 bridge steps (script default), seed 42 \\
+Settings & 10K and 50K points, 1\,\%, 2\,\% and 2.5\,\% noise; the model is applied twice at 1\,\% and 2\,\% and three times at 2.5\,\% (\texttt{niters}, as the README prescribes) & 10K and 50K points, 1\,\%, 2\,\% and 3\,\% noise; 5 bridge steps (script default), seed 42 \\
 Metrics & own script; P2M with PyTorch3D's default \texttt{min\_triangle\_area} = 0.005 & own script; P2M with \texttt{min\_triangle\_area} = 0.0 \\
 \bottomrule
 \end{tabularx}
@@ -339,16 +343,18 @@ Metrics & own script; P2M with PyTorch3D's default \texttt{min\_triangle\_area} 
  & CD & P2M & CD & P2M & CD & P2M & CD & P2M & CD & P2M & CD & P2M \\
 \midrule
 Paper & 1.797 & 0.469 & 2.430 & 0.729 & 2.626 & 0.904 & 0.479 & 0.286 & 0.615 & 0.404 & 0.881 & 0.604 \\
-Ours & \ok{1.798} & \ok{0.469} & \ok{2.430} & \ok{0.729} & \nv & \nv & \cl{0.477} & \of{0.297} & \ok{0.616} & \ok{0.405} & \nv & \nv \\
+Ours & \ok{1.798} & \ok{0.469} & \ok{2.430} & \ok{0.729} & \own{2.634} & \own{0.908} & \cl{0.477} & \of{0.297} & \ok{0.616} & \ok{0.405} & \own{0.925} & \own{0.640} \\
 \bottomrule
 \end{tabularx}
 \legend
 \vspace{4pt}% gap between the colour boxes and the note
-\textit{Note:} 2.5\,\% noise was not run (--), because the public data has no noisy inputs at this level.\par
-\caption{PGD: paper (Table~1, PU-Net, row ``Ours'') against our run at 1\,\% and 2\,\% noise.}
+\textit{Note:} \textsuperscript{\dag}\,On our own 2.5\,\% inputs (Section~\ref{sec:setup}), which are a different random draw than the paper's, so these values are not coloured.\par
+\caption{PGD: paper (Table~1, PU-Net, row ``Ours'') against our runs, at 1\,\% and 2\,\% noise on the public inputs and at 2.5\,\% noise on our own inputs.}
+\label{tab:pgd}
 \end{table}
 
-\noindent Seven of the eight values we could evaluate agree with the paper to within 0.002. The exception is P2M at 50K points in combination with 1\,\% noise, here we got 0.297 instead of 0.286 (+4\,\%).
+\noindent On the public inputs at 1\,\% and 2\,\% noise, seven of the eight values agree with the paper to within 0.002. The exception is P2M at 50K points and 1\,\% noise, where we got 0.297 instead of 0.286 (+4\,\%).
+On our own 2.5\,\% inputs, PGD is within 0.5\,\% of the paper at 10K points but 5 to 6\,\% worse at 50K points, which we examine further in Section~\ref{sec:means}.
 
 \subsubsection{P2P-Bridge}
 
@@ -379,19 +385,19 @@ With 3 steps six values are 0.02 to 0.03 off.
 
 \begin{dashes}
 \item All in all we got almost the exact same results as the published numbers of both papers.
-\item The only open deviation is P2M of PGD at 50K points and 1\,\% noise, which is 4\,\% worse than reported while CD in the same setting matches.
+\item The open deviations concern PGD at 50K points, where P2M at 1\,\% noise is 4\,\% worse than reported while CD matches, and both metrics on our own 2.5\,\% inputs are 5 to 6\,\% worse (Section~\ref{sec:means}).
 \item The two papers' tables cannot be compared directly, because they use different noise levels (2.5\,\% against 3\,\%) and compute P2M with a different \texttt{min\_triangle\_area} in PyTorch3D, which raises P2M for the same P2P-Bridge outputs at 10K points and 1\,\% noise from 0.393 to 0.685 and explains the 0.686 in PGD's paper, while CD is not affected.
 \end{dashes}
 
 
-\subsection{Comparison under a common protocol}
+\subsection{Comparison under a common protocol}\label{sec:common}
 
-To be able to properly comapare both baselines we also generated inputs at 2.5\,\% noise for 10K and 50K points. All outputs were evaluated with one script that normalises as ScoreDenoise does.
-At 1\,\% and 2\,\% noise we just used the public inputs from Subsection~1.
+To compare both baselines properly, we ran them on identical inputs, namely the public inputs at 1\,\% and 2\,\% noise and our own inputs at 2.5\,\% noise (Section~\ref{sec:setup}), each at 10K and 50K points.
+All outputs were evaluated with one script that normalises as ScoreDenoise does.
 PGD ran with two iterations at 1\,\% and 2\,\% and with three at 2.5\,\%, as its README prescribes, and P2P-Bridge ran with five steps.
 % For P2M we use \texttt{min\_triangle\_area} $=0$, so that every triangle of the mesh counts, and the ranking of the mean values is the same with PGD's default of 0.005.
 
-\subsubsection{Mean results}
+\subsubsection{Mean results}\label{sec:means}
 
 \begin{table}[H]
 \centering\small\setlength{\tabcolsep}{3pt}
@@ -436,13 +442,13 @@ P2P-Bridge, ours (5 steps) & 3.512 & 1.358 & 1.162 & 0.798 \\
 \label{tab:paper25}
 \end{table}
 
-\noindent
-PGD's paper also reports both methods at 2.5\,\%, with P2M at \texttt{min\_triangle\_area} $=0.005$, so we added also Table~\ref{tab:paper25} to compare these values with ours. P2P-Bridge is at most 2\,\% below the paper in all four values, which shows that our 2.5\,\% inputs behave like the ones used in PGD's paper.
-PGD agrees at 10K points but is 5 to 6\,\% worse at 50K points.
+\noindent 
+PGD's paper reports both methods at 2.5\,\%, with P2M at \texttt{min\_triangle\_area} $=0.005$, so Table~\ref{tab:paper25} compares these values with our runs on our own 2.5\,\% inputs. P2P-Bridge is at most 2\,\% below the paper in all four values, which shows that our 2.5\,\% inputs behave like the ones used in PGD's paper.
+PGD agrees at 10K points but is 5 to 6\,\% worse at 50K points (as already seen in Table~\ref{tab:pgd}).
 Since P2P-Bridge agrees on the same inputs, the inputs do not explain this gap.
-It matches the deviation of PGD at 50K points and 1\,\% noise in Subection~1, where the inputs are identical to the paper's, and its cause remains open.
+It matches the deviation of PGD at 50K points and 1\,\% noise in Section~\ref{sec:repro}, where the inputs are identical to the paper's, and its cause remains open.
 
-%\subsection{Results per shape}
+%\subsubsection{Results per shape}
 
 %In CD, PGD is better for 114 of the 120 combinations of shape and setting.
 %All six exceptions occur at 50K points and 2.5\,\% noise and concern the Icosahedron, the Octahedron, the star, the duck, the kitten and the moai.
@@ -461,7 +467,7 @@ On the Octahedron, both methods recover the shape, and P2P-Bridge's CD is 45\,\%
 
 \begin{figure}[H]
 \centering
-\safeincludegraphics[width=\linewidth]{figures/failure_cases_50k_2.5.png}
+\includegraphics[width=\linewidth]{figures/failure_cases_50k_2.5.png}
 \caption{The chair and the Octahedron at 50K points and 2.5\,\% noise, with the CD of each cloud ($\times 10^4$). The clouds are normalised with the bounding sphere of the clean cloud and shown from the same viewpoint (\nolinkurl{src/evaluation/plot_failure_cases.py}).}
 \label{fig:failure}
 \end{figure}
