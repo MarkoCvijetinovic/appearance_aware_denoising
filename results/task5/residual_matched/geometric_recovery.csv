@@ -1,0 +1,5 @@
+method,colour,objects,training_seeds,cd_squared_x1e6,p2surface_squared_x1e6,sharp_p2surface_squared_x1e6,sharp_coverage_squared_x1e6
+frozen_pgd,constant,60,3,331.312553,41.059942,49.857748,155.847846
+geometry,constant,60,3,327.907499,39.181772,47.883620,153.801696
+plain_rgb,original,60,3,327.339495,38.949810,47.757898,153.570990
+gated_rgb,original,60,3,327.274510,38.920732,47.744149,153.553038

@@ -1,0 +1,174 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm,top=1.65cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,skip=6pt,position=bottom,singlelinecheck=false]{caption}
+\usepackage[hidelinks]{hyperref}
+
+\title{\bfseries Task 5: Colour Cues in Point Cloud Denoising}
+\author{L335 MiniProject}
+\date{2 December 2026}
+
+\newcommand{\pct}[1]{#1\,\%}
+\newcommand{\reportfigure}[4]{%
+  \begin{figure}[H]
+  \centering
+  \includegraphics[width=#1\linewidth]{figures/#2}
+  \caption{#3}\label{#4}
+  \end{figure}%
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We tested when colour helps recover 3D geometry after frozen PGD.
+Geometry-only correction reduced mean squared surface error by \pct{4.57}
+relative to PGD. Original RGB gave a further reduction of about \pct{0.6}.
+In a controlled test, a high-contrast colour boundary aligned with a real
+crease reduced local surface error by about \pct{2.5}. The benefit became
+uncertain when we moved the boundary away from the crease. A learned gate
+gave little additional improvement and showed no clear advantage on false
+colour edges.
+\end{abstract}
+
+\section{Data and methods}
+
+\paragraph{Denoising approaches.}
+Colour-weighted PGD uses local colour cues inside the first downsampling
+block to change how much each neighbour contributes. The residual approach
+keeps the released PGD weights frozen and learns an extra XYZ move for
+each output point. We evaluate the residual approach and hold its weights fixed during
+the colour interventions.
+
+\paragraph{Data.}
+We used Google Scanned Objects (GSO)~\cite{gso}. Each object has 10,000 XYZRGB points sampled
+from a textured mesh. The XYZ noise is Gaussian, with standard deviations
+of 1, 2 and \pct{2.5} of the clean cloud radius. We trained on 126 objects and
+used 24 objects for validation. For the ablation study we evaluated additional
+held-out objects from the same dataset, with 60 test objects in total. A subset of 46 met the
+geometric criteria for the controlled colour-boundary experiment.
+
+\paragraph{Residual variants.}
+The network pools local features over 8, 16 and 32 neighbours and predicts
+one bounded displacement per point. During training, the target is the move
+from the PGD point to the nearest point on the clean mesh. We use smooth L1
+loss on these target displacements. The geometry-only and plain RGB models each
+have 31,123 trainable parameters. The gated RGB version adds 49. Geometry only
+uses XYZ features. Plain RGB adds a correction based on neighbouring RGB
+differences with weight 0.5, while gated RGB learns a weight per point.
+All three variants use the same data, point sampling and 3,024 optimiser
+updates per seed. We train three seeds and use validation to select
+checkpoints and the overall correction scale.
+
+\paragraph{Evaluation.}
+We normalise distances by the clean cloud radius. Squared Chamfer measures
+nearest-point error in both directions against the clean point sample.
+Squared point-to-surface error measures the closest distance from each
+output point to the reference triangle mesh. For sharp-region scores, we
+select clean points within \pct{3} of the cloud radius from a mesh crease
+where adjacent face normals differ by 30 to 150 degrees. Sharp-region
+coverage measures squared distance from those clean points back to the
+prediction. We average the three XYZ noise levels and the three seeds
+within each object before drawing 10,000 paired object bootstrap samples.
+These intervals quantify uncertainty from sampling test objects.
+
+\clearpage
+\section{Geometric recovery and RGB ablations}
+
+The geometry-only residual reduced squared Chamfer by \pct{1.03} and mean
+squared point-to-surface error by \pct{4.57} relative to released
+PGD~\cite{pgd}. The latter reduction had a 95\,\% paired interval of
+\mbox{2.51--\pct{7.19}}. In sharp regions, surface error fell by \pct{3.96}
+and coverage error by \pct{1.31}. Original RGB gave a further surface
+error reduction of \pct{0.59} with plain RGB and \pct{0.67} with gated RGB
+relative to the geometry-only model. The difference between the two RGB
+models was below \pct{0.1} on that metric.
+
+\reportfigure{0.96}{main.png}{Mean error reductions relative to frozen PGD
+on 60 GSO test objects. All models received the same noisy point coordinates
+within each test case.}{fig:global}
+
+We then changed only the input RGB. A constant colour removes local colour
+differences. Shuffling keeps the same set of colours and changes their
+point assignments. Gaussian noise perturbs each colour channel and values
+are clipped to the 0--1 range. Table~\ref{tab:ablate} compares each
+condition with original RGB using the same model weights. The rise after
+shuffling shows that the spatial assignment of colour matters.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{0.96\linewidth}{@{}Xrr@{}}
+\toprule
+Input colour & Plain RGB & Gated RGB \\
+\midrule
+Constant colour per object & +\pct{1.57} & +\pct{1.64} \\
+RGB shuffled among points & +\pct{1.24} & +\pct{1.30} \\
+Gaussian RGB noise, SD 0.05 & +\pct{0.08} & +\pct{0.08} \\
+Gaussian RGB noise, SD 0.15 & +\pct{0.52} & +\pct{0.56} \\
+\bottomrule
+\end{tabularx}
+\caption{Change in mean squared point-to-surface error relative to original
+RGB. Each column compares colour inputs for the same model.}
+\label{tab:ablate}
+\end{table}
+
+\section{When colour helps and misleads}
+
+We used the clean meshes to locate a real crease and a flat patch on each
+eligible object. We kept the same noisy XYZ, the same PGD prediction and
+the same weights, and replaced original RGB with uniform grey or a two-tone
+boundary. We tested contrasts of 0.4 and 0.8 on the 0--1 colour scale.
+For 13 objects the flat patch was adjacent to the crease. The remaining
+33 had a qualifying flat patch elsewhere on the same object.
+
+\reportfigure{0.97}{patches.png}{Input colour conditions on the OXO Cookie
+Spatula. The first three panels show the same crease in cross-section.
+The last panel shows a nearby flat patch from above. The shading gives
+the RGB values assigned to the sampled points.}{fig:example}
+
+\paragraph{Alignment with a real crease.}
+At contrast 0.8, the aligned boundary reduced local squared surface
+error by \pct{2.42} with plain RGB and \pct{2.52} with gated RGB,
+compared with uniform grey. Moving the colour boundary by 2.5, 5 or
+\pct{10} of the clean cloud radius gave smaller estimated gains.
+All three displaced conditions had paired intervals spanning zero.
+
+\reportfigure{0.94}{alignment.png}{Change in local squared surface error
+around real creases on 46 test objects at contrast 0.8. Error bars show 95\,\% paired
+object bootstrap intervals. Zero indicates the same mean error as
+uniform RGB.}{fig:alignment}
+
+\paragraph{A colour boundary on a flat patch.}
+We paired nearby points on opposite sides of the applied boundary and
+measured their height difference in the direction normal to the clean
+surface. Compared with uniform RGB, the new boundary changed that
+predicted height difference by about \pct{0.069} of the clean cloud radius
+(RMS) for each RGB model at contrast 0.8. The average height error against
+the clean mesh did not increase reliably. The gate showed no clear
+reduction in the response relative to plain RGB.
+
+\section{Conclusion}
+Geometry provided most of the improvement over PGD. The RGB ablations
+show that colour can improve geometric recovery when it preserves useful
+spatial information. The controlled experiment gives the clearest case:
+the same colour boundary helped at a real crease, and the benefit was
+uncertain once we shifted it away. The learned gate offered little
+advantage under the tested GSO conditions.
+
+\begin{thebibliography}{9}
+\bibitem{gso}
+L. Downs et al.
+\emph{Google Scanned Objects: A High-Quality Dataset of 3D Scanned Household Items}.
+ICRA, 2022.
+\href{https://arxiv.org/abs/2204.11918}{arXiv:2204.11918}.
+\bibitem{pgd}
+C. Guo, Z. Liu and Y. He.
+\emph{Guiding Point Cloud Denoising with Learned Structural Priors}.
+AAAI, 2026.
+\href{https://github.com/git-guocc/PGD}{Code and checkpoint}.
+\end{thebibliography}
+\end{document}

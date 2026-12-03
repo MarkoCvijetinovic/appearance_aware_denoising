@@ -1,0 +1,5 @@
+input_colour,objects,training_seeds,plain_rgb_p2surface_change_pct,gated_rgb_p2surface_change_pct
+constant,60,3,1.57,1.64
+shuffled,60,3,1.24,1.30
+gaussian_0.05,60,3,0.08,0.08
+gaussian_0.15,60,3,0.52,0.56
