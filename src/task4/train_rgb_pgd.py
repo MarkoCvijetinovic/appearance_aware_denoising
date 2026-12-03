@@ -89,14 +89,15 @@ def load_cloud(path):
     return xyz, rgb
 
 
-def load_samples(root, smoke):
+def load_samples(root, smoke, *, splits=("train", "val", "test")):
     assignments = json.loads((root / "selection.json").read_text())
     split_ids = {split: sorted(oid for oid, info in assignments.items() if info["split"] == split)
                  for split in ("train", "val", "test")}
     if set().union(*map(set, split_ids.values())) != set(assignments):
         raise ValueError("Unexpected split label in selection.json")
     samples = {}
-    for split, names in split_ids.items():
+    for split in splits:
+        names = split_ids[split]
         minimum = 2 if split == "train" else 1
         if len(names) < minimum:
             raise ValueError(f"{split} requires at least {minimum} distinct objects")
@@ -348,6 +349,8 @@ def main():
     parser.add_argument("--pgd", type=Path, default=Path("/content/PGD"))
     parser.add_argument("--out", type=Path)
     parser.add_argument("--cache", type=Path)
+    parser.add_argument("--cache-only", action="store_true",
+                        help="Prepare frozen PGD predictions and run metadata for the residual model")
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--iterations", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
@@ -364,10 +367,21 @@ def main():
     device = torch.device("cuda")
     checkpoint = args.pgd / "pretrained" / "PGD.ckpt"
     samples = load_samples(args.data, args.smoke)
-    args.out.mkdir(parents=True, exist_ok=False)
+    args.out.mkdir(parents=True, exist_ok=args.cache_only)
+    if args.cache_only and (args.out / "run.json").exists():
+        parser.error("Choose a new --out directory or use the existing run.json with the residual runner")
     cache = args.cache or args.out / "cache"
     prepared, config = precompute(samples, args.pgd.resolve(), checkpoint, args.iterations, cache,
                                   args.seed, device, knn_points)
+    metadata = dict(pgd=config, seed=args.seed, smoke=args.smoke,
+                    selection_sha256=digest_file(args.data / "selection.json"),
+                    objects={split: sorted({s.oid for s in subset}) for split, subset in samples.items()})
+    if args.cache_only:
+        partial = args.out / "run.json.part"
+        partial.write_text(json.dumps(metadata, indent=2) + "\n")
+        partial.replace(args.out / "run.json")
+        print(f"FROZEN_PGD_READY · {args.out}")
+        return
     epochs = min(args.epochs, 2) if args.smoke else args.epochs
     heads, history = {}, {}
     for mode in MODES:
@@ -386,9 +400,7 @@ def main():
              mean_cd_squared=float(np.mean(values)))
         for (group, noise, rgb, method), values in sorted(groups.items())
     ])
-    metadata = dict(pgd=config, epochs=epochs, seed=args.seed, smoke=args.smoke,
-                    selection_sha256=digest_file(args.data / "selection.json"), history=history,
-                    objects={split: sorted({s.oid for s in subset}) for split, subset in samples.items()})
+    metadata.update(epochs=epochs, history=history)
     (args.out / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
     print(f"COMPLETE · {'smoke' if args.smoke else 'full'} · {len(rows)} test rows · {args.out}")
 

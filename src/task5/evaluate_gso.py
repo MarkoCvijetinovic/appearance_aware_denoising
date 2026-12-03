@@ -95,9 +95,21 @@ def read_mesh(path, center, radius):
     scene = trimesh.load(io.BytesIO(path.read_bytes()), file_type="glb", force="scene")
     original = trimesh.util.concatenate([part for part in scene.dump() if isinstance(part, trimesh.Trimesh)])
     raw = trimesh.Trimesh(vertices=(original.vertices - center) / radius, faces=original.faces, process=False)
+    remove_zero_area_faces(raw, path)
     topology = raw.copy()
     topology.merge_vertices()
+    remove_zero_area_faces(topology, path)
     return raw, topology
+
+
+def remove_zero_area_faces(mesh, path):
+    triangles = mesh.triangles
+    normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    valid = np.any(normals != 0, axis=1)
+    if not valid.any():
+        raise ValueError(f"No positive-area triangles in {path}")
+    if not valid.all():
+        mesh.update_faces(valid)
 
 
 def measured_output(pred, surface_sq, sharp, texture, left, right, pair_normal, clean_step, clean, clean_tree):
