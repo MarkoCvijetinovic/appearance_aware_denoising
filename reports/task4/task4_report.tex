@@ -81,6 +81,8 @@ and the colour difference of every neighbour as two separate inputs and let it
 learn from the data how each of them, and their combination, should change the
 weight of that neighbour.
 
+When we looked for related work after we had our idea, we found that the principle itself is not new. Letting a second signal decide how much a neighbour counts is known as joint bilateral filtering, and what we add is to learn such a weighting from brightness and colour differences inside PGD.
+
 Our first sketch built the weight from the colour similarity and the brightness difference of the two points. This report develops that idea into \emph{colour-weighted PGD}, a neighbourhood-weighting mechanism for denoising.
 The task description also suggests another way, a small residual module that
 corrects PGD's output afterwards. We chose a neighbourhood weighting instead,
