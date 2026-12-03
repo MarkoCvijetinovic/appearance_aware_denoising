@@ -171,7 +171,7 @@ Like most learned denoisers, PGD does not process a whole point cloud at once bu
 The 1000 nearest points around each seed form one patch, so the patches overlap and every point lies in six of them on average.
 The network predicts a displacement for every point of a patch, so each point receives about six predictions, and it keeps only the one from the patch in which it lies most centrally, relative to the size of that patch.
 
-The papers test script applies this whole procedure several times in a row, each time to the output of the previous pass. The README prescribes two passes at 1 and 2\,\% noise and three at 2.5\,\%. We use two passes (\texttt{niters 2}) at every noise level, for the released PGD as well as for all our variants, so every model is denoised in the same way.
+The paper's test script applies this whole procedure several times in a row, each time to the output of the previous pass, and the README prescribes two passes at 1 and 2\,\% noise and three at 2.5\,\%.
 
 \paragraph{Network.}
 Within each patch PGD uses an encoder--decoder network in the form of a U-Net with 887,018 parameters (Figure~\ref{fig:pgd}).
@@ -1153,7 +1153,7 @@ We therefore read every result in two steps.
 
 \subsection{Evaluation}\label{sec:eval}
 
-\paragraph{Denoising.} Every model denoises the test clouds exactly as PGD's \texttt{test.py} does (patch size 1000, 60 patches per cloud, two iterations), at all three noise levels.
+\paragraph{Denoising.} Every model denoises the test clouds exactly as PGD's \texttt{test.py} does (patch size 1000, 60 patches per cloud), at all three noise levels. Unlike the reproduction of Section~\ref{sec:repro}, we use two passes (\texttt{niters 2}) at every noise level, for the released PGD as well as for all our variants, so every model is denoised in the same way.
 We process 20 patches at a time instead of one, which changes coordinates by at most $2 \cdot 10^{-6}$.
 
 \paragraph{Metrics on GSO.} Each of the 12 test objects is denoised in all six noise combinations.
