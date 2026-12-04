@@ -43,7 +43,7 @@
 \setlist[dashes]{label=--, leftmargin=1.5em, topsep=2pt, itemsep=1pt, parsep=0pt}
 
 \title{Appearance-Aware Geometric Denoising of Coloured Point Clouds}
-\author{Milana Gurbanova, Ulaş Altun, Marko Cvijetinović}
+\author{Milana Gurbanova, Ula\c{s} Altun, Marko Cvijetinovi\'{c}}
 \date{\today}
 
 
@@ -86,7 +86,7 @@ into account colour for geometric cues. While colour can be a helpful indicator 
 boundaries, creases and thin parts, it can also mislead. For example, printed text on white
 paper produces a colour contrast between the letters and the background, which in this case
 would be incorrect to interpret as a geometrically shifted object, as they are rather on the same
-plane. Fusing colour naively risks “texture copying”, where the denoiser invents geometric
+plane. Fusing colour naively risks ``texture copying'', where the denoiser invents geometric
 detail at appearance boundaries.
 
 Although P2P-Bridge incorporates RGB and DINOv2 features for indoor scene denoising, its
@@ -106,7 +106,7 @@ Score Denoise \cite{ScoreD} models the noisy point cloud as a convolution of the
 
 PD-Flow \cite{PDFlow}, like Score Denoise, features digital signal processing and probability theory perspectives on this problem: in a joint distribution of the clean points and noise, low-frequency content is considered the clean cloud, and high-frequency is noise. Motivated by this analogy, they learn the distribution of noisy point clouds and transform it into a latent representation, from which high-frequency components can be filtered. Decoding the result from the latent space restores noise-free points. The mapping between the Euclidean and latent spaces is achieved using normalizing flows. These approaches demonstrate that colour is not a requirement for learning the geometric structure from point clouds.
 
-PGD \cite{PGD} constructs a codebook of learned structural priors to guide denoising. Its authors argue the limitations of previous denoising techniques originate from an over-reliance on unregularised noisy inputs. The signals remain unstable and ambiguous, hindering the network’s ability to consistently distinguish between intricate geometric details and noise. They propose to split the denoising procedure into two stages: Structure
+PGD \cite{PGD} constructs a codebook of learned structural priors to guide denoising. Its authors argue the limitations of previous denoising techniques originate from an over-reliance on unregularised noisy inputs. The signals remain unstable and ambiguous, hindering the network's ability to consistently distinguish between intricate geometric details and noise. They propose to split the denoising procedure into two stages: Structure
 understanding and Guided Refinement. In the former, the network will attempt to learn representative local structural primitives through building a learned codebook. The purpose is to provide the second stage of denoising with high-quality, structured understanding of local geometric structure. The model used for the second stage is a conditional attention network. Since the structured prior carries information on local geometry, for example if a neighbourhood is an edge, a corner, or a plane, the conditional attention network can focus on aggregating and refining features. Due to its competitive results and a current lack of a colour module, PGD was our choice for the extension. We reproduced PGD and explored extensions that incorporate colour while retaining its pretrained geometric knowledge.
 
 P2P-Bridge \cite{P2P} formulates point cloud denoising
@@ -1102,7 +1102,7 @@ This small difference between training and testing is PGD's own convention.
 
 \begin{dashes}
 \item \textbf{Loss.} We train with PGD's own loss, InfoCD, which compares the denoised patch with the clean patch. In PGD's implementation it is basically a Chamfer distance with unsquared distances. It takes, for every point, the distance to the nearest point of the other patch, in both directions.
-\item \textbf{Optimiser.} We use Adam with a constant learning rate of $10^{-4}$ (Section~\ref{sec:lr}) and mixed precision on a Colab T4 GPU.
+\item \textbf{Optimiser.} We use Adam with a constant learning rate of $10^{-4}$ (Section~\ref{sec:lr}) and mixed precision on a Colab T4 GPU. Training and evaluation are implemented in PyTorch on top of PGD's released code.
 \item \textbf{Budget.} Every run takes 3000 steps with 8 patches each. These 24,000 patches correspond to about 5.7 passes over the training set.
 \item \textbf{Checkpoint.} We compute the validation loss before training and then every 250 steps, and we keep the weights with the lowest validation loss.
 \item \textbf{Seeds.} We train every variant with the seeds 2025, 2026 and 2027.
@@ -1252,6 +1252,33 @@ gated & $-0.14\,\%$ & 8/12 & 0.233 & $+0.62\,\%$ & 4/12 & 0.204 \\
 On PU-Net, where all cues are zero, every fine-tuned model is worse than the released PGD, with CD 3.4 to 4.2\,\% and P2M 7.1 to 7.9\,\% higher on average over the three noise levels (for example CD 1.851 against 1.798 for the control at 1\,\% noise).
 Since the models never saw PU-Net, this is not overfitting to a test set but a domain shift, in which one block of PGD adapts to GSO's objects and loses a little of its fit to PU-Net's shapes.
 It affects the control and the colour variants equally, so it does not change the colour comparison.
+
+\paragraph{Qualitative examples.}
+Figure~\ref{fig:qual} shows two test objects at 1\,\% noise with clean colours, denoised by the seed-2025 models, with every point coloured by its distance to the clean surface.
+The released PGD already removes most of the noise, and what remains is concentrated where the surface bends sharply, on the sole and the collar of the shoe and on the rim and the shoulder of the jar.
+Fine-tuning removes a visible part of this residual error, especially on the large smooth areas (shoe: CD 3.370 to 2.991, $-11.2\,\%$; jar: 2.878 to 2.581, $-10.3\,\%$).
+The step from the control to RGB fusion is small in comparison ($-1.9\,\%$ on the shoe, $-0.8\,\%$ on the jar) and hardly visible, which matches Table~\ref{tab:t3overall}: most of the improvement is geometric.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/qualitative_gallery.pdf}
+\caption{Denoising of two objects of the initial test set (a shoe and a jar) at 1\,\% geometric noise and clean colours, seed-2025 models trained on the initial dataset. The first column shows the clean cloud in its input colours; in all other columns each point is coloured by its distance to the clean surface, approximated by the tangent plane of the nearest clean point, so that the spacing between clean points does not count as error. CD ($\times 10^4$) as in Table~\ref{tab:t3overall}.}
+\label{fig:qual}
+\end{figure}
+
+Figure~\ref{fig:qualcolour} shows what the colour does on the shoe.
+If we shuffle the colours over the points, RGB fusion's CD rises from 2.934 to 3.074 ($+4.8\,\%$), so it ends up worse than the control without any colour (2.991), while a constant colour gives 2.927, practically the same as the original colours.
+The error does not rise evenly but in patches, mostly on the toe and the upper, where the original colours have clear edges and the shuffled ones create edges that do not exist (panel c).
+This is the behaviour that Section~\ref{sec:reliability} measures systematically: wrong colour harms more than missing colour.
+Panel (d) shows the gate of the gated model on the same cloud.
+It is larger on the textured upper than on the uniform sole, so it does react to the local colour differences, but only between 0.44 and 0.47, which is far too little to switch the colour off, and under shuffled colours the gated model also loses ($+2.4\,\%$ CD).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/qualitative_colour.pdf}
+\caption{Colour on the shoe of Figure~\ref{fig:qual} (1\,\% noise, seed 2025). (a, b) Input colours and CD of RGB fusion with the original and with randomly shuffled colours. (c) Change of each point's distance to the clean surface caused by the shuffled colours, averaged over its 30 nearest neighbours; red means a larger error with wrong colours. (d) Gate value of the gated model per point, computed from the point's 16 nearest neighbours as in the first downsampling block.}
+\label{fig:qualcolour}
+\end{figure}
 
 \section{Encoder results on the extended dataset}\label{sec:extended}
 
@@ -1621,7 +1648,7 @@ In short, the models gain almost nothing from correct colours but lose clearly w
 
 \paragraph{The gate does not protect against wrong colours.}
 The gated variant loses about as much as RGB fusion under strong colour noise (5.9 against 6.7\,\% on the extended dataset, 7.5 against 6.0\,\% on the initial dataset).
-This fits the gate values we recorded for the gated models of the initial dataset, where the gate stays close to one value per model (about 0.45 to 0.49) and barely reacts to colour noise.
+This fits the gate values we recorded for the gated models of the initial dataset, where the gate stays close to one value per model (about 0.45 to 0.49) and barely reacts to colour noise (see also Figure~\ref{fig:qualcolour}(d)).
 For the gated variant the mean change under strong noise is large but not significant ($p = 0.25$), so the damage is concentrated on some objects rather than spread evenly.
 A plausible explanation is that Gaussian noise creates colour differences on every object, also on objects with a single colour, while shuffling only rearranges the colours an object already has.
 
@@ -1813,6 +1840,8 @@ Gaussian 0.15 & $+2.41\,\%$ & $+6.70\,\%$ & $+5.91\,\%$ & $+0.52\,\%$ & $+0.56\,
 
 \subsection{When does colour help geometric recovery?}
 
+This project studied whether colour can improve the geometric denoising of coloured point clouds.
+We first reproduced PGD and P2P-Bridge and compared them under a common protocol (Sections~\ref{sec:repro} and~\ref{sec:common}), then built a coloured GSO dataset with controlled geometric and colour noise (Section~\ref{sec:dataset}), and finally extended PGD with colour in two ways and tested how reliable that colour is (Sections~\ref{sec:method}--\ref{sec:reliability}).
 The project asked when colour helps or harms geometric recovery, and whether a learned gate can reduce the influence of unreliable colour.
 Both of our approaches extend the released PGD, the colour-weighted encoder inside its first downsampling block (Section~\ref{sec:method}) and the residual model after its output (Section~\ref{sec:residual}), and both give the same overall picture.
 
