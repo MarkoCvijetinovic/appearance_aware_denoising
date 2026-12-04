@@ -73,7 +73,6 @@ If a model really relies on colour, removing the colour information should make 
 In addition, we look at two kinds of regions separately.
 At sharp features, colour edges often coincide with geometric edges, so this is where colour could help most.
 On flat regions with strong texture, colour edges do \emph{not} coincide with geometric edges, so this is where colour could introduce false geometric edges.
-The possible extension of the task, misregistered colours and unseen geometric corruption, follows in a separate report.
 
 \subsection{Outline}
 
@@ -409,7 +408,7 @@ We find no case where texture introduces a measurable false geometric edge, neit
 File & Content \\
 \midrule
 \texttt{notebooks/L335\_MVP\_Task5.ipynb} & runs the whole evaluation on Colab, with one loop over both datasets \\
-\texttt{src/evaluation/evaluate\_task5.py} & colour conditions, regions and metrics for one model (it also computes the misregistered colours of the extension report) \\
+\texttt{src/evaluation/evaluate\_task5.py} & colour conditions, regions and metrics for one model (it also computes a condition with misregistered colours, which this report does not use) \\
 \texttt{src/task5/evaluate\_gso.py} & shared definitions of the colour conditions, regions and metrics of the team's Task~5 evaluation \\
 \texttt{src/evaluation/summarise\_task5.py} & means over seeds and the paired tests against the original colours \\
 \texttt{src/evaluation/plot\_task5.py} & Figure~\ref{fig:ablation} \\
