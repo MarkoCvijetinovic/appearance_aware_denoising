@@ -15,6 +15,11 @@
 \usepackage{float}
 \usepackage{graphicx}
 \usepackage[font=small,skip=6pt,position=bottom,justification=justified,singlelinecheck=false]{caption}
+\usepackage{subcaption}
+\captionsetup[sub]{justification=raggedright}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
 \usepackage[hidelinks]{hyperref}
 
 % colours of the reproduction tables (cell = our value, coloured by its distance to the paper value)
@@ -102,12 +107,12 @@ objects whose colour and geometric boundaries do and do not coincide. Additional
 
 
 
-Score Denoise \cite{ScoreD} models the noisy point cloud as a convolution of the clean cloud and noise. Since the underlying clean surface of the clean cloud should have a higher probability to be included in the noisy cloud than ambient space, denoising can be achieved by moving the noisy distribution to its mode. For that purpose, a gradient ascent is performed on a log-probability of the estimated noisy distribution. Since this distribution is unknown at test-time, a network is built to predict a score field that guides noisy points towards regions of higher probability under the noisy distribution. Essentially, they run a graph convolutional network with an objective function that calculates the displacement vector from a point to the expected noise-free surface. Afterwards, denoising can be performed by iteratively moving noisy points across the vector field.
+ScoreDenoise \cite{ScoreD} models the noisy point cloud as a convolution of the clean cloud and noise. Since the underlying clean surface of the clean cloud should have a higher probability to be included in the noisy cloud than ambient space, denoising can be achieved by moving the noisy distribution to its mode. For that purpose, a gradient ascent is performed on a log-probability of the estimated noisy distribution. Since this distribution is unknown at test-time, a network is built to predict a score field that guides noisy points towards regions of higher probability under the noisy distribution. Essentially, they run a graph convolutional network with an objective function that calculates the displacement vector from a point to the expected noise-free surface. Afterwards, denoising can be performed by iteratively moving noisy points across the vector field.
 
-PD-Flow \cite{PDFlow}, like Score Denoise, features digital signal processing and probability theory perspectives on this problem: in a joint distribution of the clean points and noise, low-frequency content is considered the clean cloud, and high-frequency is noise. Motivated by this analogy, they learn the distribution of noisy point clouds and transform it into a latent representation, from which high-frequency components can be filtered. Decoding the result from the latent space restores noise-free points. The mapping between the Euclidean and latent spaces is achieved using normalizing flows. These approaches demonstrate that colour is not a requirement for learning the geometric structure from point clouds.
+PD-Flow \cite{PDFlow}, like ScoreDenoise, features digital signal processing and probability theory perspectives on this problem: in a joint distribution of the clean points and noise, low-frequency content is considered the clean cloud, and high-frequency is noise. Motivated by this analogy, they learn the distribution of noisy point clouds and transform it into a latent representation, from which high-frequency components can be filtered. Decoding the result from the latent space restores noise-free points. The mapping between the Euclidean and latent spaces is achieved using normalizing flows. These approaches demonstrate that colour is not a requirement for learning the geometric structure from point clouds.
 
-PGD \cite{PGD} constructs a codebook of learned structural priors to guide denoising. Its authors argue the limitations of previous denoising techniques originate from an over-reliance on unregularised noisy inputs. The signals remain unstable and ambiguous, hindering the network's ability to consistently distinguish between intricate geometric details and noise. They propose to split the denoising procedure into two stages: Structure
-understanding and Guided Refinement. In the former, the network will attempt to learn representative local structural primitives through building a learned codebook. The purpose is to provide the second stage of denoising with high-quality, structured understanding of local geometric structure. The model used for the second stage is a conditional attention network. Since the structured prior carries information on local geometry, for example if a neighbourhood is an edge, a corner, or a plane, the conditional attention network can focus on aggregating and refining features. Due to its competitive results and a current lack of a colour module, PGD was our choice for the extension. We reproduced PGD and explored extensions that incorporate colour while retaining its pretrained geometric knowledge.
+PGD \cite{PGD} constructs a codebook of learned structural priors to guide denoising. Its authors argue the limitations of previous denoising techniques originate from an over-reliance on unregularised noisy inputs. The signals remain unstable and ambiguous, hindering the network's ability to consistently distinguish between intricate geometric details and noise. They propose to split the denoising procedure into two stages, Structure
+Understanding and Guided Refinement. In the former, the network will attempt to learn representative local structural primitives through building a learned codebook. The purpose is to provide the second stage of denoising with high-quality, structured understanding of local geometric structure. The model used for the second stage is a conditional attention network. Since the structured prior carries information on local geometry, for example if a neighbourhood is an edge, a corner, or a plane, the conditional attention network can focus on aggregating and refining features. Due to its competitive results and a current lack of a colour module, PGD was our choice for the extension. We reproduced PGD and explored extensions that incorporate colour while retaining its pretrained geometric knowledge.
 
 P2P-Bridge \cite{P2P} formulates point cloud denoising
 through diffusion bridges between noisy and clean
@@ -129,7 +134,7 @@ appearance boundaries.
 In our reproduced results, both baselines failed most on thin parts and narrow gaps, for example on the legs and struts of the chair. There, points of two different parts lie so close together that, once noise is added, a point's nearest neighbours come partly from the other part so that the denoiser pulls the point towards the wrong surface.
 
 We propose to let colour decide how much a neighbour counts. Colour is ambiguous,
-however, so a simple rule such as "different colour, different part" would fail on
+however, so a simple rule such as ``different colour, different part'' would fail on
 printed objects. We expect the interplay of brightness and colour to matter and believe a
 change in colour at similar brightness (red print next to blue print) is typically
 texture on one and the same surface, while a change in brightness at similar colour
@@ -152,6 +157,7 @@ Second, PGD already aggregates every point's neighbourhood with learned weights,
 \section{Reproducing the Baselines}
 % task description, copied verbatim from the project brief
 % dashes at 1em, item text at 2.5em; no extra space before, between or after the items
+\noindent\begin{minipage}{\linewidth}
 \noindent\textbf{Task description:}
 \begin{itemize}[label=--, leftmargin=2.5em, rightmargin=2.5em, labelindent=1em, labelwidth=1em, labelsep=0.5em, align=left, topsep=0pt, partopsep=0pt, itemsep=0pt, parsep=0pt]
 \item Run PGD and the geometry-only object model of P2P-Bridge using their released checkpoints on PU-Net evaluation data.
@@ -160,6 +166,7 @@ Second, PGD already aggregates every point's neighbourhood with learned weights,
 \item Analyse their failure cases before modifying either model.
 \end{itemize}
 \noindent\hspace*{1em}\textit{Note:} Full retraining of the baselines is not required.
+\end{minipage}\par
 \vspace{1.3em}% extra gap before the first section (\section adds 3.5ex, about 1.5em, itself)
 
 \subsection{PGD algorithm}\label{sec:pgd}
@@ -263,13 +270,13 @@ We use their checkpoint unchanged as the reference \textbf{PGD (released)}.
 \subsection{P2P-Bridge algorithm}
 
 
-The algorithm starts with paired clean and noisy point clouds. During training, the first \(X_0\) and the final \(X_T\) clouds are known, because they represent the same underlying object. If colour information is available, point-wise features extracted from the raw RGB data using DINOV2 are supplied to the network. Their chosen model is based on PointVoxelCNN (PVCNN), which is a PointNet++ inspired architecture.
+The algorithm starts with paired clean and noisy point clouds. During training, the first \(X_0\) and the final \(X_T\) clouds are known, because they represent the same underlying object. If colour information is available, point-wise features extracted from the raw RGB data using DINOv2 are supplied to the network. Their chosen model is based on PointVoxelCNN (PVCNN), which is a PointNet++ inspired architecture.
 
-To generate intermediate steps between clouds, they require correspondences between their points. Because point clouds are unordered, the authors solve an assignment problem to match points in the noisy cloud to points in the clean cloud. They use the shortest-path interpolation method from PointMixup, which finds the permutation of points that reduces the sum distance.
-$$\Phi^{*} =arg\min_{\phi \in \Phi} \sum_{i=1}^N \| x_i^T - x_{\phi (i)}^0 \|  ^2$$
+To generate intermediate steps between clouds, they require correspondences between their points. Because point clouds are unordered, the authors solve an assignment problem to match points in the noisy cloud to points in the clean cloud. They use the shortest-path interpolation method from PointMixup, which finds the permutation of points that minimises the sum of squared distances.
+$$\Phi^{*} = \operatorname*{arg\,min}_{\phi \in \Phi} \sum_{i=1}^N \| x_i^T - x_{\phi (i)}^0 \|  ^2$$
 This matching is calculated once for each training pair.
 
-At a randomly chosen timestep \(t\), the authors sample a point cloud \(X_t\) from a Schrodinger bridge distribution conditioned on the clean and noisy endpoints. They derived the formula of that distribution to be
+At a randomly chosen timestep \(t\), the authors sample a point cloud \(X_t\) from a Schr\"odinger bridge distribution conditioned on the clean and noisy endpoints. They derived the formula of that distribution to be
 
 $$
 q(x_t\mid x_0,x_T)
@@ -279,9 +286,9 @@ x_t;\mu_t(x_0,x_T),\Sigma_t
 \right)
 $$
 
-This can be seen as an interpolation between the matched clouds with additional stochastic variation, which becomes more intuitive when the formulae for $\mu_t$ and $\Sigma_t$ are observed.
+This can be seen as an interpolation between the matched clouds with additional stochastic variation, as the expressions for $\mu_t$ and $\Sigma_t$ in the P2P-Bridge paper show \cite{P2P}.
 
-Once the bridge is constructed, it can be used to train the PVCNN-based network. It receives the interpolated clouds at time $0 \leq t \leq T $ \(X_t\), the timestep $t$ and optional point features. It learns to predict the noise associated with the intermediate state relative to the clean endpoint. The authors use a squared-error noise-prediction objective
+Once the bridge is constructed, it can be used to train the PVCNN-based network. It receives the interpolated cloud \(X_t\) at a time $0 \leq t \leq T$, the timestep $t$ and optional point features. It learns to predict the noise associated with the intermediate state relative to the clean endpoint. The authors use a squared-error noise-prediction objective
 
 \[
 \mathcal L=
@@ -331,7 +338,7 @@ Metrics & own script; P2M with PyTorch3D's default \texttt{min\_triangle\_area} 
 \label{tab:setup}
 \end{table}
 
-\noindent Additionally, we separated the resolutions and noise levels for PGD with commas, because its test.py splits the lists at commas, although the README separates them with spaces. There is also a discrepancy in the number of denoising steps for P2P-Bridge: the paper states that its Table~1 used three steps, but the script defaults to five. We therefore ran both (Table~\ref{tab:p2pb}).
+\noindent Additionally, we separated the resolutions and noise levels for PGD with commas, because its \texttt{test.py} splits the lists at commas, although the README separates them with spaces. There is also a discrepancy in the number of denoising steps for P2P-Bridge: the paper states that its Table~1 used three steps, but the script defaults to five. We therefore ran both (Table~\ref{tab:p2pb}).
 
 %Both evaluation scripts follow the protocol of ScoreDenoise and for comparison, before measuring, they scale the prediction and the ground truth to the unit sphere of the ground truth. The Chamfer distance (CD) then compares the prediction with the clean point cloud, and the point-to-mesh distance (P2M) compares it with the mesh. Both metrics measure in both directions and add the two results. All values are means over the 20 test shapes, multiplied by $10^4$, and lower values are better.
 
@@ -470,7 +477,7 @@ Figure~\ref{fig:failure} shows the two extremes at this setting.
 On the chair, PGD keeps the gaps between the legs and struts free, while P2P-Bridge leaves scattered points around the frame, and PGD's CD is 62\,\% lower.
 On the Octahedron, both methods recover the shape, and P2P-Bridge's CD is 45\,\% lower than PGD's.
 
-\begin{figure}[H]
+\begin{figure}[tbp]
 \centering
 \includegraphics[width=\linewidth]{figures/failure_cases_50k_2.5.png}
 \caption{The chair and the Octahedron at 50K points and 2.5\,\% noise, with the CD of each cloud ($\times 10^4$). The clouds are normalised with the bounding sphere of the clean cloud and shown from the same viewpoint (\nolinkurl{src/evaluation/plot_failure_cases.py}).}
@@ -490,6 +497,7 @@ Thin structures, narrow gaps and sharp edges are therefore the main weakness of 
 
 \section{Dataset creation}\label{sec:dataset}
 
+\noindent\begin{minipage}{\linewidth}
 \noindent\textbf{Task description:}
 \begin{itemize}[
     label=--,
@@ -504,21 +512,19 @@ Thin structures, narrow gaps and sharp edges are therefore the main weakness of 
     itemsep=0pt,
     parsep=0pt
 ]
-\item Prepare a coloured-point-cloud dataset. Sample points and
-texture colours from a small subset of Google Scanned Objects'
-textured meshes. Generate geometric and colour corruption
-separately, with object-disjoint training, validation, and test
-splits. Include examples where colour boundaries do and do
-not coincide with geometric boundaries.
+\item Prepare a coloured-point-cloud dataset.
+\item Sample points and texture colours from a small subset of Google Scanned Objects' textured meshes.
+\item Generate geometric and colour corruption separately, with object-disjoint training, validation, and test splits.
+\item Include examples where colour boundaries do and do not coincide with geometric boundaries.
 \end{itemize}
-
+\end{minipage}\par
 \vspace{1.3em}
 
 \subsection{Data source and selection}
 
-Our data source is
+Our data source is Google Scanned Objects \cite{gso} on
 \href{https://huggingface.co/datasets/suvadityamuk/google-scanned-objects}
-{Google Scanned Objects on Hugging Face},
+{Hugging Face},
 a collection of approximately 1,030 scanned household objects,
 originally created by Google Research. The objects are represented
 as textured 3D meshes, providing both surface geometry and
@@ -546,7 +552,7 @@ Figure~\ref{fig:catalogue} shows a selection of these scans.
 Rather than choosing every object manually, we subsequently
 developed an automatic ranking procedure to select examples
 with different relationships between geometric and colour
-boundaries, as described in Subsection~4.
+boundaries, as described in Section~\ref{sec:ranking}.
 
 \subsection{Coloured point-cloud generation}
 
@@ -630,20 +636,20 @@ We use relative geometric noise levels of
 $\eta_x\in\{0.01,0.02,0.025\}$.
 
 The same radius-scaled corruption procedure was also used
-to generate missing 2.5\% noisy PU-Net examples for our
+to generate missing 2.5\,\% noisy PU-Net examples for our
 reproduction of PGD. Examination of the released PU-Net
 noise levels supported the use of radius-scaled Gaussian
 noise, although this does not establish that the original
 noise realizations can be reproduced exactly.
 
-\subsection*{Colour corruption}
+\subsubsection*{Colour corruption}
 
 RGB noise is also Gaussian, but is applied directly to
 the normalized colour values:
 
 \begin{equation}
     \widetilde{c}_i =
-    clip_{[0,1]}
+    \operatorname{clip}_{[0,1]}
     (c_i+\epsilon_i^c),
     \qquad
     \epsilon_i^c \sim
@@ -660,6 +666,7 @@ the RGB noise level does not change the geometric
 perturbations for the same object and geometry noise level.
 This enables controlled comparisons of the influence of
 appearance information on denoising performance.
+Figure~\ref{fig:noisy-cloud} shows a cloud after both corruptions.
 
 \begin{figure}[htbp]
     \centering
@@ -669,7 +676,7 @@ appearance information on denoising performance.
     \label{fig:noisy-cloud}
 \end{figure}
 
-\subsection{Boundary-based ranking and selection}
+\subsection{Boundary-based ranking and selection}\label{sec:ranking}
 
 The task requires examples where colour boundaries coincide
 with geometric boundaries, as well as examples where the
@@ -767,9 +774,9 @@ and appearance rather than synthetic corruption.
 \subsection{Dataset composition and splits}
 
 The initial dataset contained 60 distinct
-objects, with the following composition:
+objects, with the composition shown in Table~\ref{tab:composition}.
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \begin{tabular}{lrrrr}
 \toprule
@@ -792,8 +799,8 @@ training, validation, and test splits.}
 
 
 The split is stratified by selection category, with
-approximately 70\% of objects used for training,
-10\% for validation, and 20\% for testing.
+approximately 70\,\% of objects used for training,
+10\,\% for validation, and 20\,\% for testing.
 
 Importantly, splitting is performed at the
 \emph{object level}, not at the level of individual
@@ -813,11 +820,11 @@ reproducible dataset generation.
 
 For the extended evaluation, an additional 150 objects were selected. The
 combined training set retained the original 42 training objects and added 84
-new ones, 24 new validation and 42 new test objects replaced the initial
+new ones, and 24 new validation and 42 new test objects replaced the initial
 validation and test splits. The resulting active dataset has 192 objects.
-The original 18 validation and test objects are excluded from this active split:
+The original 18 validation and test objects are excluded from this active split (Table~\ref{tab:composition2}).
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \begin{tabular}{lrrrr}
 \toprule
@@ -841,32 +848,31 @@ We inspected representative selected objects to assess
 whether the automatically generated rankings correspond
 to the intended geometric and appearance characteristics.
 
-Figures~\ref{fig:agreement-example}--%
-\ref{fig:geometry-example} illustrate examples of the
+Figure~\ref{fig:examples} illustrates examples of the
 three ranking categories.
 
 \begin{figure}[htbp]
-    \centering
-    \safeincludegraphics[width=0.58\textwidth]{figures/basket.png}
-    \caption{Basket: an example selected for agreement
-    between geometric and colour variation.}
-    \label{fig:agreement-example}
-\end{figure}
-
-\begin{figure}[htbp]
-    \centering
-    \safeincludegraphics[width=0.58\textwidth]{figures/monopoly.png}
-    \caption{Monopoly board game: an example of strong
-    colour variation on comparatively flat geometry.}
-    \label{fig:texture-example}
-\end{figure}
-
-\begin{figure}[htbp]
-    \centering
-    \safeincludegraphics[width=0.58\textwidth]{figures/mug.png}
-    \caption{Mug: an example of geometric variation
-    with comparatively uniform colour.}
-    \label{fig:geometry-example}
+\centering
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\safeincludegraphics[width=\linewidth]{figures/basket.png}
+\caption{Basket, selected for agreement between geometric and colour variation.}
+\label{fig:agreement-example}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\safeincludegraphics[width=\linewidth]{figures/monopoly.png}
+\caption{Monopoly board game, strong colour variation on comparatively flat geometry.}
+\label{fig:texture-example}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\safeincludegraphics[width=\linewidth]{figures/mug.png}
+\caption{Mug, geometric variation with comparatively uniform colour.}
+\label{fig:geometry-example}
+\end{subfigure}
+\caption{Examples of the three ranking categories.}
+\label{fig:examples}
 \end{figure}
 
 Although the ranking facilitates systematic selection,
@@ -898,6 +904,7 @@ denoising performance.
 
 \section{Approach I: Colour-weighted PGD encoder}\label{sec:method}
 
+\noindent\begin{minipage}{\linewidth}
 \noindent\textbf{Task description:}
 \begin{itemize}[label=--, leftmargin=2.5em, rightmargin=2.5em, labelindent=1em, labelwidth=1em, labelsep=0.5em, align=left, topsep=0pt, partopsep=0pt, itemsep=0pt, parsep=0pt, before={\emergencystretch=2em}]
 \item Propose and implement an appearance-aware denoising module.
@@ -905,6 +912,7 @@ denoising performance.
 \item Compare geometry-only features, straightforward RGB fusion, and a learned gate controlling how strongly colour affects the correction.
 \item Keep the training data, module capacity, and training budget comparable.
 \end{itemize}
+\end{minipage}\par
 \vspace{1.3em}
 
 We address this task with two approaches, the colour-weighted encoder in this and the next two sections and the residual correction in Section~\ref{sec:residual}.
@@ -1004,7 +1012,7 @@ We chose this block because it is the first place where PGD looks at neighbourho
 
 All four variants contain exactly the same modules, including $W_c$ and the gate, so they have the same number of parameters. They differ only in the cue $\tilde c_{ij}$ that reaches $W_c$ (Table~\ref{tab:variants}).
 Setting a cue to zero removes its information without adding a false signal, because a cue is a difference and zero only means that the colour does not change, whereas with absolute colours zero would mean black (see Section~\ref{sec:cues}).
-Also note, that we keep the name \emph{RGB fusion} for the variant in which both cues enter unfiltered, although, like every variant, it receives the colour as differences in Lab (Section~\ref{sec:cues}).
+Note also that we keep the name \emph{RGB fusion} for the variant in which both cues enter unfiltered, although, like every variant, it receives the colour as differences in Lab (Section~\ref{sec:cues}).
 
 \begin{table}[H]
 \centering\small\renewcommand{\arraystretch}{1.3}
@@ -1031,7 +1039,7 @@ These go through a network with 3 inputs, 16 hidden units and one output, follow
 The gate sees geometry as well as colour because whether a colour edge can be trusted depends on the geometry around it. On a flat, printed surface (a board game) colour edges say nothing about the shape, while at a geometric edge they often coincide with it.
 The bias of its output layer starts at zero, so at the beginning the gate is about 0.5.
 
-\subsection{Trained vs Frozen}\label{sec:trained}
+\subsection{Trained and frozen parameters}\label{sec:trained}
 
 \begin{table}[H]
 \centering\small\renewcommand{\arraystretch}{1.2}
@@ -1042,7 +1050,7 @@ Part & Parameters & During fine-tuning \\
 PGD's first downsampling block (\texttt{encoder\_blocks[1]}) & 15,624 & trained \\
 \quad our colour map $W_c$ ($48 \times 2$, no bias) & 96 & trained \\
 \quad our gate ($3 \cdot 16 + 16 + 16 + 1$) & 81 & trained \\
- other parts of PGD (start block,  downsampling blocks, decoder, head) & 871,394 & frozen \\
+other parts of PGD (start block, other downsampling blocks, decoder, head) & 871,394 & frozen \\
 \midrule
 total & 887,195 & 15,801 trained (1.8\,\%) \\
 \bottomrule
@@ -1051,7 +1059,7 @@ total & 887,195 & 15,801 trained (1.8\,\%) \\
 \label{tab:params}
 \end{table}
 
-\noindent We fine-tune the whole first downsampling block, firstly because with only $W_c$ and the gate trainable, the geometry-only control would have nothing to train, as its cue is zero, and therefore the colour variants would be compared with an untrained model.
+\noindent Table~\ref{tab:params} lists which parameters are trained. We fine-tune the whole first downsampling block, firstly because with only $W_c$ and the gate trainable, the geometry-only control would have nothing to train, as its cue is zero, and therefore the colour variants would be compared with an untrained model.
 Training the same block in every variant gives each the same capacity, and the geometry-only control then shows what fine-tuning on the new data achieves by itself.
 Additionally, in an early test the colour map alone did not learn.
 
@@ -1091,7 +1099,7 @@ We use the original GSO meshes from the same Hugging Face source and revision as
 
 \subsection{Training patches}
 
-Training uses patches, as PGD's own training does. Meaning, that for each patch, the loader picks an object and one of the six noise combinations at random, scales the clean and the noisy cloud with the clean cloud's bounding sphere (as PGD's training does), rotates both randomly, picks a random seed point and takes the 1000 noisy points nearest to it together with their clean counterparts and their colours.
+Training uses patches, as PGD's own training does. For each patch, the loader picks an object and one of the six noise combinations at random, scales the clean and the noisy cloud with the clean cloud's bounding sphere (as PGD's training does), rotates both randomly, picks a random seed point and takes the 1000 noisy points nearest to it together with their clean counterparts and their colours.
 One pass over the training set has 100 patches per object, i.e.\ 4,200 patches.
 The validation set has 10 fixed patches per validation object (60 patches) without rotation, the same for every run.
 
@@ -1257,7 +1265,7 @@ It affects the control and the colour variants equally, so it does not change th
 Figure~\ref{fig:qual} shows two test objects at 1\,\% noise with clean colours, denoised by the seed-2025 models, with every point coloured by its distance to the clean surface.
 The released PGD already removes most of the noise, and what remains is concentrated where the surface bends sharply, on the sole and the collar of the shoe and on the rim and the shoulder of the jar.
 Fine-tuning removes a visible part of this residual error, especially on the large smooth areas (shoe: CD 3.370 to 2.991, $-11.2\,\%$; jar: 2.878 to 2.581, $-10.3\,\%$).
-The step from the control to RGB fusion is small in comparison ($-1.9\,\%$ on the shoe, $-0.8\,\%$ on the jar) and hardly visible, which matches Table~\ref{tab:t3overall}: most of the improvement is geometric.
+The step from the control to RGB fusion is small in comparison ($-1.9\,\%$ on the shoe, $-0.8\,\%$ on the jar) and hardly visible, which matches Table~\ref{tab:t3overall}, where most of the improvement is also geometric.
 
 \begin{figure}[H]
 \centering
@@ -1269,7 +1277,7 @@ The step from the control to RGB fusion is small in comparison ($-1.9\,\%$ on th
 Figure~\ref{fig:qualcolour} shows what the colour does on the shoe.
 If we shuffle the colours over the points, RGB fusion's CD rises from 2.934 to 3.074 ($+4.8\,\%$), so it ends up worse than the control without any colour (2.991), while a constant colour gives 2.927, practically the same as the original colours.
 The error does not rise evenly but in patches, mostly on the toe and the upper, where the original colours have clear edges and the shuffled ones create edges that do not exist (panel c).
-This is the behaviour that Section~\ref{sec:reliability} measures systematically: wrong colour harms more than missing colour.
+Section~\ref{sec:reliability} measures this behaviour systematically and shows that wrong colour harms more than missing colour.
 Panel (d) shows the gate of the gated model on the same cloud.
 It is larger on the textured upper than on the uniform sole, so it does react to the local colour differences, but only between 0.44 and 0.47, which is far too little to switch the colour off, and under shuffled colours the gated model also loses ($+2.4\,\%$ CD).
 
@@ -1288,7 +1296,7 @@ As twelve test objects are most probably too few for an effect of a few tenths o
 Its validation and test objects are all new, so none of our models has seen them.
 We checked that the extension builds on exactly our initial selection, that no object appears twice, and that every object has all seven files (\nolinkurl{src/data/combine_splits.py}).
 
-Basically, now we want to answer two questions:
+We want to answer two questions.
 \begin{dashes}
 \item Do the conclusions of Section~\ref{sec:initial} hold on 42 instead of 12 test objects? For this we evaluate the models trained on the 42 initial training objects on the new test set.
 \item Does more training data help? For this we retrain all variants on the 126 training objects.
@@ -1313,7 +1321,7 @@ The best validation losses differ by 0.004 on average and at most 0.010, about a
 
 \subsection{Overview}
 
-\noindent The new test objects are harder for PGD than the 12 initial test objects (CD 3.846 against 3.375), so absolute numbers cannot be compared between the two test sets, only the changes can.
+\noindent Table~\ref{tab:extoverall} shows the results on the extended test set. Its 42 objects are harder for PGD than the 12 initial test objects (CD 3.846 against 3.375), so absolute numbers cannot be compared between the two test sets, only the changes can.
 
 
 \begin{table}[H]
@@ -1404,9 +1412,7 @@ The encoder results use the 42-object extended GSO test split of Section~\ref{se
 whereas the latest post-PGD residual and colour-intervention analyses use
 60 held-out objects (46 meeting the controlled edge experiment criteria).
 These are distinct evaluation populations, and results must not be interpreted
-as a matched head-to-head architectural comparison. The newer residual
-results supersede the original Chamfer-trained residual prototype described
-in early drafts.
+as a matched head-to-head architectural comparison.
 
 
 \section{Approach II: Residual correction after frozen PGD}\label{sec:residual}
@@ -1451,19 +1457,21 @@ same noisy point coordinates within each test case.}{fig:global}
 
 \section{Colour reliability experiments}\label{sec:reliability}
 
+\noindent\begin{minipage}{\linewidth}
 \noindent\textbf{Task description:}
 \begin{itemize}[label=--, leftmargin=2.5em, rightmargin=2.5em, labelindent=1em, labelwidth=1em, labelsep=0.5em, align=left, topsep=0pt, partopsep=0pt, itemsep=0pt, parsep=0pt]
 \item Evaluate geometric recovery and robustness.
 \item Report Chamfer distance, point-to-surface distance, and results on thin structures or sharp features.
 \item Include ablations with constant, shuffled, and corrupted colours, and analyse failures where texture introduces false geometric edges.
 \end{itemize}
+\end{minipage}\par
 \vspace{1.3em}
 
 
 Both approaches are tested with the same colour interventions, the same sharp region and the same metrics, which come from one shared evaluation (\nolinkurl{src/task5/evaluate_gso.py}).
 Only the colours change, while the noisy coordinates and the trained weights stay fixed, so a difference between two conditions can only come from how a model uses colour.
 The encoder is tested on the 12 test objects of the initial dataset and on the 42 test objects of the extended dataset, the residual approach on 60 further held-out objects.
-The absolute numbers of the two approaches can therefore be compared based on their relative changes.
+The two approaches can therefore only be compared through their relative changes, not through their absolute numbers.
 
 \subsection{Colour conditions, regions and metrics}\label{t5sec:eval}
 
@@ -1667,7 +1675,7 @@ A model that mistook such a colour edge for a geometric edge would push the poin
 We look for this with the two texture measures of Section~\ref{t5sec:eval}.
 The texture P2S shows how close the points of the texture region end up to the true surface, and the normal jump shows how large the steps across colour edges are compared with the clean surface.
 
-\begin{table}[H]
+\begin{table}[tbp]
 \centering\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
 \begin{tabularx}{\linewidth}{@{}l*{4}{>{\centering\arraybackslash}X}@{}}
 \toprule
@@ -1894,30 +1902,16 @@ A matched comparison would evaluate both approaches on the same test objects wit
 Gates could work per neighbour instead of per point and use features that describe whether a colour edge and a geometric edge are aligned.
 Training with corrupted or misaligned colours could make the models more robust to wrong colour, and a separate measure for thin structures would test the cases where the baselines failed most.
 
-\bibliographystyle{alpha}
-\begin{thebibliography}{99}
-\bibitem{gso} L. Downs et al., \emph{Google Scanned Objects: A High-Quality Dataset of 3D Scanned Household Items}, ICRA 2022. \href{https://arxiv.org/abs/2204.11918}{arXiv:2204.11918}.
+\begin{thebibliography}{9}
+\bibitem{gso} Laura Downs et al. \href{https://arxiv.org/abs/2204.11918}{\emph{Google Scanned Objects: A High-Quality Dataset of 3D Scanned Household Items}}. ICRA 2022.
 
-\bibitem{ScoreD} \href{https://arxiv.org/pdf/2107.10981}{Score-Based Point Cloud Denoising}\\
-Shitong Luo, Wei Hu
+\bibitem{ScoreD} Shitong Luo, Wei Hu. \href{https://arxiv.org/pdf/2107.10981}{\emph{Score-Based Point Cloud Denoising}}. ICCV 2021.
 
-\bibitem{PDFlow} \href{https://arxiv.org/pdf/2203.05940}{PD-Flow: A Point Cloud Denoising Framework
-with Normalizing Flows} \\
-Aihua Mao, Zihui Du, Yu-Hui Wen, Jun Xuan, Yong-Jin Liu
+\bibitem{PDFlow} Aihua Mao, Zihui Du, Yu-Hui Wen, Jun Xuan, Yong-Jin Liu. \href{https://arxiv.org/pdf/2203.05940}{\emph{PD-Flow: A Point Cloud Denoising Framework with Normalizing Flows}}. ECCV 2022.
 
-\bibitem{PGD} \href{https://ojs.aaai.org/index.php/AAAI/article/view/42437}{Guiding Point Cloud Denoising with Learned Structural Priors}\\
-Chuchen Guo, Zheng Liu, Ying He \\
-Proceedings of the AAAI Conference on Artificial Intelligence
+\bibitem{PGD} Chuchen Guo, Zheng Liu, Ying He. \href{https://ojs.aaai.org/index.php/AAAI/article/view/42437}{\emph{Guiding Point Cloud Denoising with Learned Structural Priors}}. AAAI 2026.
 
-\bibitem{P2P} \href{https://arxiv.org/html/2408.16325v1}{P2P-Bridge: Diffusion Bridges for 3D Point Cloud Denoising}\\
-Mathias Vogel,
-Keisuke Tateno,
-Marc Pollefeys,
-Federico Tombari,
-Marie-Julie Rakotosaona,
-Francis Engelmann
-
-
+\bibitem{P2P} Mathias Vogel, Keisuke Tateno, Marc Pollefeys, Federico Tombari, Marie-Julie Rakotosaona, Francis Engelmann. \href{https://arxiv.org/html/2408.16325v1}{\emph{P2P-Bridge: Diffusion Bridges for 3D Point Cloud Denoising}}. ECCV 2024.
 
 \end{thebibliography}
 
